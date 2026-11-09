@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 mrtoy-me
+
+// Internal (not part of the API): MICRO_DSP_HAS_<NAME> is defined for each type this build includes (all, unless
+// MICRO_DSP_SELECTED_FORMULAS picks them with MICRO_DSP_WITH_<NAME>); see docs/FILTERS.md#build-options
+#pragma once
+
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_EQUALIZER)
+#define MICRO_DSP_HAS_EQUALIZER
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_PEAKING)
+#define MICRO_DSP_HAS_PEAKING
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_LOW_SHELF)
+#define MICRO_DSP_HAS_LOW_SHELF
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_HIGH_SHELF)
+#define MICRO_DSP_HAS_HIGH_SHELF
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_LOW_PASS)
+#define MICRO_DSP_HAS_LOW_PASS
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_HIGH_PASS)
+#define MICRO_DSP_HAS_HIGH_PASS
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_NOTCH)
+#define MICRO_DSP_HAS_NOTCH
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_BAND_PASS)
+#define MICRO_DSP_HAS_BAND_PASS
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_LOW_PASS_CHEBYSHEV)
+#define MICRO_DSP_HAS_LOW_PASS_CHEBYSHEV
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_HIGH_PASS_CHEBYSHEV)
+#define MICRO_DSP_HAS_HIGH_PASS_CHEBYSHEV
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_BASS_SHELF)
+#define MICRO_DSP_HAS_BASS_SHELF
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_TREBLE_SHELF)
+#define MICRO_DSP_HAS_TREBLE_SHELF
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_LOW_PASS_FIRST_ORDER)
+#define MICRO_DSP_HAS_LOW_PASS_FIRST_ORDER
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_HIGH_PASS_FIRST_ORDER)
+#define MICRO_DSP_HAS_HIGH_PASS_FIRST_ORDER
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_PHASE_SHIFT)
+#define MICRO_DSP_HAS_PHASE_SHIFT
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_PEAKING_3DB_FROM_PEAK)
+#define MICRO_DSP_HAS_PEAKING_3DB_FROM_PEAK
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_NOTCH_RBJ)
+#define MICRO_DSP_HAS_NOTCH_RBJ
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_PHASE_SHIFT_RBJ)
+#define MICRO_DSP_HAS_PHASE_SHIFT_RBJ
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_BAND_PASS_RBJ)
+#define MICRO_DSP_HAS_BAND_PASS_RBJ
+#endif
+#if !defined(MICRO_DSP_SELECTED_FORMULAS) || defined(MICRO_DSP_WITH_ALL_PASS_FIRST_ORDER)
+#define MICRO_DSP_HAS_ALL_PASS_FIRST_ORDER
+#endif
+
+// Code each group of types shares
+#if defined(MICRO_DSP_HAS_LOW_SHELF) || defined(MICRO_DSP_HAS_HIGH_SHELF) || defined(MICRO_DSP_HAS_BASS_SHELF) || \
+    defined(MICRO_DSP_HAS_TREBLE_SHELF)
+#define MICRO_DSP_HAS_SHELF
+#endif
+#if defined(MICRO_DSP_HAS_LOW_PASS) || defined(MICRO_DSP_HAS_HIGH_PASS)
+#define MICRO_DSP_HAS_PASS
+#endif
+#if defined(MICRO_DSP_HAS_LOW_PASS_CHEBYSHEV) || defined(MICRO_DSP_HAS_HIGH_PASS_CHEBYSHEV)
+#define MICRO_DSP_HAS_CHEBYSHEV
+#endif
+#if defined(MICRO_DSP_HAS_BASS_SHELF) || defined(MICRO_DSP_HAS_TREBLE_SHELF)
+#define MICRO_DSP_HAS_BASS_TREBLE
+#endif
+#if defined(MICRO_DSP_HAS_NOTCH) || defined(MICRO_DSP_HAS_BAND_PASS) || defined(MICRO_DSP_HAS_PHASE_SHIFT) || \
+    defined(MICRO_DSP_HAS_PEAKING_3DB_FROM_PEAK)
+#define MICRO_DSP_HAS_TAN_BANDWIDTH
+#endif
+#if defined(MICRO_DSP_HAS_NOTCH_RBJ) || defined(MICRO_DSP_HAS_PHASE_SHIFT_RBJ) || defined(MICRO_DSP_HAS_BAND_PASS_RBJ)
+#define MICRO_DSP_HAS_RBJ_BANDWIDTH
+#endif
+#if defined(MICRO_DSP_HAS_NOTCH) || defined(MICRO_DSP_HAS_BAND_PASS) || defined(MICRO_DSP_HAS_PHASE_SHIFT) || \
+    defined(MICRO_DSP_HAS_RBJ_BANDWIDTH)
+#define MICRO_DSP_HAS_BANDWIDTH_FILTER
+#endif
+#if defined(MICRO_DSP_HAS_LOW_PASS_FIRST_ORDER) || defined(MICRO_DSP_HAS_HIGH_PASS_FIRST_ORDER) || \
+    defined(MICRO_DSP_HAS_ALL_PASS_FIRST_ORDER)
+#define MICRO_DSP_HAS_FIRST_ORDER
+#endif
+// Types that need sin(w0) as well as cos(w0); the equalizer and the tan bandwidth types need cos(w0) only
+#if defined(MICRO_DSP_HAS_PEAKING) || defined(MICRO_DSP_HAS_SHELF) || defined(MICRO_DSP_HAS_PASS) || \
+    defined(MICRO_DSP_HAS_CHEBYSHEV) || defined(MICRO_DSP_HAS_FIRST_ORDER) || defined(MICRO_DSP_HAS_RBJ_BANDWIDTH)
+#define MICRO_DSP_HAS_SIN_W0
+#endif
