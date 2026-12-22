@@ -1,145 +1,174 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 mrtoy-me
 
-// The DSP layer (include/micro_dsp_formats.h)
-// A separate file, so a caller that uses only design_formula_biquad() and to_fixed_biquad() links none of it
+// The DSP layer (include/micro_dsp_formats.h), in double precision; see docs/FILTERS.md#fixed-point
 #include "micro_dsp_formats.h"
 
 #include <cmath>
 #include <cstdint>
 
-#include "fixed_point.h"
+#include "double_bits.h"
 
 namespace micro_dsp {
 
-using internal::fits;
-using internal::Rounded;
-using internal::round_bits;
-
-// The plain a1 or a2 (x unit) from the integer stored at a write position, the factor undone, as an exact integer: for
-// a factor of 1, -1, 0.5 or -0.5 (a power of two that undoes to a doubling at most); false for any other factor
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
-static bool undo_factor_exact(const FormatConstants &k, unsigned position, int32_t word, int64_t &plain) {
-  const int power = k.factor_power[position];
-  if (!((k.power_mask >> position) & 1) || power < -1 || power > 0)
-    return false;
-  const int64_t value = power == 0 ? word : 2 * static_cast<int64_t>(word);
-  plain = ((k.negative_mask >> position) & 1) ? -value : value;
-  return true;
-}
-
 // The coefficient c of b, inlined: internal::coefficient_of() is a call when optimizing for size
-MICRO_DSP_ALWAYS_INLINE double coefficient(const Biquad &b, Coefficient c) {
+MICRO_DSP_ALWAYS_INLINE static double coefficient(const Biquad &b, Coefficient c) {
   switch (c) {
-    case Coefficient::COEFF_B0:
+    case Coefficient::COEFFICIENT_B0:
       return b.b0;
-    case Coefficient::COEFF_B1:
+    case Coefficient::COEFFICIENT_B1:
       return b.b1;
-    case Coefficient::COEFF_B2:
+    case Coefficient::COEFFICIENT_B2:
       return b.b2;
-    case Coefficient::COEFF_A1:
+    case Coefficient::COEFFICIENT_A1:
       return b.a1;
     default:
       return b.a2;
   }
 }
 
-// The format's constants come from its constructor. A factor that is a power of two and a POWER_OF_TWO unit are
-// added to the exponent, not multiplied, so the TAS58xx format needs one software multiplication per coefficient (its
-// unit) and a power of two format none
-PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, uint8_t *out, ASign form) {
+namespace {
+
+// +-2^power from its bits (power from -1022 to 1023): exact, with no software floating point call
+MICRO_DSP_ALWAYS_INLINE double power_of_two(int power, bool negative) {
+  const int32_t sign = negative ? static_cast<int32_t>(0x80000000u) : 0;
+  return internal::from_high_word(sign | ((power + 1023) << internal::EXPONENT_SHIFT));
+}
+
+// The format's numbers worked out once a pack, so the words are rounded without converting them again
+struct Words {
+  int64_t largest;       // the largest word
+  double largest_value;  // and as a double
+  double unit;   // 1.0 in words: 2^fraction_bits, or for SCALE_FULL_SCALE the largest word / 2^(integer_bits - 1)
+  double above;  // largest + 0.5: a value rounds to a word only below it
+  double below;  // -largest - 1.5: and above it
+};
+
+// The format's largest word and its unit (the word for 1.0) for rounding; see docs/API.md#scale
+Words words_of(const BiquadFormat &format) {
   const FormatConstants &k = format.constants;
-  const PackResult fail{false, 1.0, 0};
-  if (out == nullptr || !k.valid)
-    return fail;
+  const double largest = static_cast<double>(static_cast<int32_t>(k.largest));  // below 2^31
+  const double unit =
+      k.full_scale ? largest * power_of_two(1 - format.integer_bits, false) : power_of_two(format.fraction_bits, false);
+  return {k.largest, largest, unit, largest + 0.5, -largest - 1.5};
+}
+
+// x rounded half away from zero to a word
+MICRO_DSP_NOINLINE bool round_to_word(double x, const Words &w, int32_t &word) {
+  if (!internal::between(x, w.below, w.above))
+    return false;
+  word = internal::round_half_away(x);
+  return true;
+}
+
+// The factors b0, b1, b2 are multiplied by so the largest is the largest word
+double numerator_fit(const BiquadFormat &format, const Words &w, const double (&stored)[5]) {
+  const FormatConstants &k = format.constants;
+  if (format.overflow != Overflow::OVERFLOW_SCALE_NUMERATOR)
+    return 1.0;
+  double largest_numerator = 0.0;
+  for (int i = 0; i < 5; i++) {
+    if (((k.numerator_mask >> i) & 1) && std::fabs(stored[i]) > largest_numerator)
+      largest_numerator = std::fabs(stored[i]);
+  }
+  largest_numerator *= w.unit;
+  return largest_numerator > w.largest_value ? w.largest_value / largest_numerator : 1.0;
+}
+
+// Sets a word so its side's words sum to target rounded; left as it is when that would not fit
+MICRO_DSP_NOINLINE void derive_word(double target, int64_t others, const Words &w, int32_t &word) {
+  int32_t sum;
+  if (!round_to_word(target, w, sum))
+    return;
+  const int64_t derived = int64_t{sum} - others;
+  if (derived <= w.largest && derived >= -w.largest - 1)
+    word = static_cast<int32_t>(derived);
+}
+
+// Adjusts a1 and b1 so the rounded words keep the design's gain at 0 Hz; see docs/FILTERS.md#fixed-point
+void keep_sums(const BiquadFormat &format, const Biquad &biquad, ASign form, double fit, const Words &w,
+               int32_t (&words)[5]) {
+  const FormatConstants &k = format.constants;
+  const double a_factor = internal::coefficient_of(format.multiply_by, Coefficient::COEFFICIENT_A1);
+  const double b_factor = internal::coefficient_of(format.multiply_by, Coefficient::COEFFICIENT_B0);
+  const double a_sum = (form == ASign::A_SIGN_NEGATED ? -1.0 : 1.0) * (biquad.a1 + biquad.a2);  // standard form, less 1
+  derive_word(a_sum * a_factor * w.unit, words[k.a2_position], w, words[k.a1_position]);
+  const double denominator = 1.0 + a_sum;
+  if (!internal::positive(denominator))
+    return;
+  // 1 + a1 + a2 as written, in the numerator's words: b_factor / a_factor (+-1, the sums kept) turns a words into b
+  const double a_words = static_cast<double>(int64_t{words[k.a1_position]} + words[k.a2_position]);
+  const bool same_sign = ((k.negative_mask >> k.b0_position) & 1) == ((k.negative_mask >> k.a1_position) & 1);
+  const double written = b_factor * w.unit + (same_sign ? a_words : -a_words);
+  double b_sum = biquad.b0 + biquad.b1 + biquad.b2;
+  if (fit != 1.0)
+    b_sum *= fit;
+  derive_word(b_sum / denominator * written, int64_t{words[k.b0_position]} + words[k.b2_position], w,
+              words[k.b1_position]);
+}
+
+// The plain coefficient: words[position] times 1 / its factor (exact, as the factor is a power of two)
+MICRO_DSP_NOINLINE double plain_coefficient(const FormatConstants &k, const int32_t (&words)[5], uint8_t position) {
+  const double inverse = power_of_two(-k.factor_power[position], (k.negative_mask >> position) & 1);
+  return static_cast<double>(words[position]) * inverse;
+}
+
+// Is rounded filter stable: |a2| < 1 and |a1| < 1 + a2 on the plain a1, a2
+bool stable(const BiquadFormat &format, const Words &w, const int32_t (&words)[5]) {
+  const FormatConstants &k = format.constants;
+  const double a1 = plain_coefficient(k, words, k.a1_position);
+  const double a2 = plain_coefficient(k, words, k.a2_position);
+  return std::fabs(a2) < w.unit && std::fabs(a1) < w.unit + a2;
+}
+
+// The bytes: each word's number, most significant byte first in big endian, and 0 in the padding
+void write_bytes(const BiquadFormat &format, const int32_t (&words)[5], uint8_t *out) {
+  const FormatConstants &k = format.constants;
   const unsigned length = format.coefficient_length_bytes;
-  const uint64_t largest = static_cast<uint64_t>(k.largest);
-
-  // each coefficient scaled to the format and rounded; a numerator above the largest integer, with SCALE_NUMERATOR,
-  // is left for the scaling below
-  int32_t words[5];
-  bool too_large = false;
-  for (int i = 0; i < 5; i++) {
-    const bool is_numerator = (k.numerator_mask >> i) & 1;
-    double value = coefficient(biquad, format.write_order[i]);
-    if ((k.power_mask >> i) & 1) {
-      if ((k.negative_mask >> i) & 1)
-        value = -value;
-    } else {
-      value *= internal::coefficient_of(format.multiply_by, format.write_order[i]);
-    }
-    if (form == ASign::NEGATED && !is_numerator)
-      value = -value;  // the input's a1, a2 are already negated
-    if (k.full_scale)
-      value *= k.unit;
-    const Rounded r = round_bits(value, k.factor_power[i] + k.unit_power);
-    if (is_numerator && format.overflow == Overflow::SCALE_NUMERATOR &&
-        (r.whole > largest || (r.whole == largest && r.fraction))) {
-      too_large = true;
-      continue;
-    }
-    if (!fits(r, k.largest, words[i]))
-      return fail;
-  }
-
-  // SCALE_NUMERATOR: if a stored b0, b1 or b2 does not fit, all three are scaled down together so the largest is the
-  // largest integer (to_fixed_biquad() does the same for the plain form)
-  double fit = 1.0;
-  if (too_large) {
-    double stored[5] = {};
-    double largest_numerator = 0.0;
-    for (int i = 0; i < 5; i++) {
-      if (!((k.numerator_mask >> i) & 1))
-        continue;
-      // the numerator times its factor (exact for a power of two, so the same as the sign change or exponent above)
-      const Coefficient c = format.write_order[i];
-      stored[i] = internal::coefficient_of(biquad, c) * internal::coefficient_of(format.multiply_by, c);
-      if (std::fabs(stored[i]) > largest_numerator)
-        largest_numerator = std::fabs(stored[i]);
-    }
-    largest_numerator *= k.unit;
-    const bool scaled_down = largest_numerator > k.largest_integer;
-    if (scaled_down)
-      fit = k.largest_integer / largest_numerator;
-    for (int i = 0; i < 5; i++) {
-      if (!((k.numerator_mask >> i) & 1))
-        continue;
-      double value = scaled_down ? stored[i] * fit : stored[i];
-      if (k.full_scale)
-        value *= k.unit;
-      if (!fits(round_bits(value, k.unit_power), k.largest, words[i]))
-        return fail;
-    }
-  }
-
-  // the rounded filter must still be stable (see to_fixed_biquad()): exactly, in integers, for factors of 1, -1, 0.5,
-  // -0.5
-  int64_t a1 = 0, a2 = 0;
-  if (undo_factor_exact(k, k.a1_position, words[k.a1_position], a1) &&
-      undo_factor_exact(k, k.a2_position, words[k.a2_position], a2)) {
-    if (!internal::stable_words(a1, a2, k.below_unit))
-      return fail;
-  } else {
-    // another factor: the plain a1, a2 in double (dividing by 1, -1, 0.5 or -0.5 is exact as well)
-    const double rounded_a1 = words[k.a1_position] / format.multiply_by.a1;
-    const double rounded_a2 = words[k.a2_position] / format.multiply_by.a2;
-    if (!internal::rounded_stable(rounded_a1, rounded_a2, k.unit))
-      return fail;
-  }
-
-  // the bytes: each coefficient's number, most significant byte first in big endian, and 0 in the padding
-  for (int i = 0; i < 5; i++) {
-    uint8_t *p = out + i * length;
+  for (unsigned i = 0; i < 5; i++) {
+    uint8_t *byte = out + i * length;
     const uint32_t word = static_cast<uint32_t>(words[i]);
     for (unsigned j = 0; j < length; j++) {
       const unsigned at = j - k.first;  // byte of the number, or (wrapping round) padding before it
       const unsigned significance = k.big_endian ? k.value_bytes - 1 - at : at;
-      p[j] = at < k.value_bytes ? static_cast<uint8_t>(word >> (8 * significance)) : 0;
+      byte[j] = at < k.value_bytes ? static_cast<uint8_t>(word >> (8 * significance)) : 0;
     }
   }
-  return {true, fit, static_cast<uint8_t>(5 * length)};
+}
+
+}  // namespace
+
+// Scales and rounds the coefficients to the format's words, checks stability, writes the bytes; see
+// docs/FILTERS.md#fixed-point
+PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept {
+  const FormatConstants &k = format.constants;
+  const PackResult fail{1.0, 0, false};
+  if (!k.valid || out.size() < internal::packed_biquad_bytes(format))
+    return fail;
+  const Words w = words_of(format);
+  double stored[5];
+  for (int i = 0; i < 5; i++) {
+    const bool is_numerator = (k.numerator_mask >> i) & 1;
+    // times its factor +-2^k: a sign change, and for k not 0 an exact multiplication; a1, a2 held negated: negated
+    const bool negate = (((k.negative_mask >> i) & 1) != 0) != (form == ASign::A_SIGN_NEGATED && !is_numerator);
+    double value = coefficient(biquad, format.write_order[i]);
+    if (k.factor_power[i] != 0)
+      value *= power_of_two(k.factor_power[i], false);
+    stored[i] = negate ? -value : value;
+  }
+  const double fit = numerator_fit(format, w, stored);
+  int32_t words[5];
+  for (int i = 0; i < 5; i++) {
+    const double value = (fit != 1.0 && ((k.numerator_mask >> i) & 1) ? stored[i] * fit : stored[i]) * w.unit;
+    if (!round_to_word(value, w, words[i]))
+      return fail;  // does not fit, or not a number
+  }
+  if (k.sums_kept)
+    keep_sums(format, biquad, form, fit, w, words);
+  if (!stable(format, w, words))
+    return fail;
+  write_bytes(format, words, out.data());
+  return {fit, internal::packed_biquad_bytes(format), true};
 }
 
 }  // namespace micro_dsp

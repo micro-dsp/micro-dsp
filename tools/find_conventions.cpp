@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 mrtoy-me
 
-// Finds which core filter type and Q rule reproduce each filter of a DSP's tuning tool, from coefficients the tool
-// produced: the mapping table of docs/ADDING_A_DAC.md. For each filter name in the file it tries every FilterFormula
-// with every Q rule (Q as given, frequency / bandwidth in Hz, bandwidth in octaves, and the fixed alignment values;
-// for the Chebyshev filters the ripple with either sign) and reports those that reproduce every filter of that name.
+// Finds which formula and Q rule reproduce each filter of a DSP's tuning tool, from coefficients the tool
+// produced: the mapping table of docs/ADDING_A_DAC.md. For each filter name in the file it tries every formula of the
+// library (the private FilterFormula of src/design_internal.h) with every Q rule (Q as given, frequency / bandwidth in Hz, bandwidth in octaves, and the fixed alignment values;
+// for the Chebyshev filters the ripple as given, above 0) and reports those that reproduce every filter of that name.
 //
 // Input: a CSV file, one filter per line (lines starting with # are comments):
 //   sample_rate, filter, frequency, gain_db, q, bandwidth, ripple_db, b0, b1, b2, a1, a2
@@ -13,9 +13,10 @@
 // order first).
 //
 // Build (one command):
-//   g++ -std=c++17 -O2 -Iinclude tools/find_conventions.cpp src/micro_dsp.cpp -o find_conventions
-// Run:    ./find_conventions export.csv [fraction_bits, default 23] [allowed difference in LSB, default 0]
-// The coefficients are compared after rounding both to fraction_bits fraction bits (use the DAC's).
+//   g++ -std=c++20 -O2 -Iinclude -Isrc tools/find_conventions.cpp src/micro_dsp.cpp -o find_conventions
+// Run:    ./find_conventions export.csv [fraction_bits, default 23] [allowed difference in LSB, default 1]
+// The coefficients are compared after rounding both to fraction_bits fraction bits (use the DAC's). A tool's coefficients can
+// be 1 LSB from the library's at 23 bits or more (docs/FILTERS.md#accuracy): hence the default of 1.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -26,9 +27,11 @@
 #include <string>
 #include <vector>
 
+#include "design_internal.h"
 #include "micro_dsp.h"
 
 using namespace micro_dsp;
+using micro_dsp::internal::FilterFormula;
 
 struct Row {
   double sample_rate, frequency, gain_db, q, bandwidth, ripple_db;
@@ -43,30 +46,30 @@ struct Type {
 };
 
 static const Type TYPES[] = {
-    {FilterFormula::ALL_PASS, "ALL_PASS", false, false},
-    {FilterFormula::EQUALIZER, "EQUALIZER", true, false},
-    {FilterFormula::PEAKING, "PEAKING", true, false},
-    {FilterFormula::PEAKING_3DB_FROM_PEAK, "PEAKING_3DB_FROM_PEAK", true, false},
-    {FilterFormula::LOW_SHELF, "LOW_SHELF", true, false},
-    {FilterFormula::HIGH_SHELF, "HIGH_SHELF", true, false},
-    {FilterFormula::BASS_SHELF, "BASS_SHELF", false, false},
-    {FilterFormula::TREBLE_SHELF, "TREBLE_SHELF", false, false},
-    {FilterFormula::LOW_PASS, "LOW_PASS", true, false},
-    {FilterFormula::HIGH_PASS, "HIGH_PASS", true, false},
-    {FilterFormula::LOW_PASS_CHEBYSHEV, "LOW_PASS_CHEBYSHEV", false, true},
-    {FilterFormula::HIGH_PASS_CHEBYSHEV, "HIGH_PASS_CHEBYSHEV", false, true},
-    {FilterFormula::LOW_PASS_FIRST_ORDER, "LOW_PASS_FIRST_ORDER", false, false},
-    {FilterFormula::HIGH_PASS_FIRST_ORDER, "HIGH_PASS_FIRST_ORDER", false, false},
-    {FilterFormula::NOTCH, "NOTCH", true, false},
-    {FilterFormula::NOTCH_RBJ, "NOTCH_RBJ", true, false},
-    {FilterFormula::BAND_PASS, "BAND_PASS", true, false},
-    {FilterFormula::BAND_PASS_RBJ, "BAND_PASS_RBJ", true, false},
-    {FilterFormula::PHASE_SHIFT, "PHASE_SHIFT", true, false},
-    {FilterFormula::PHASE_SHIFT_RBJ, "PHASE_SHIFT_RBJ", true, false},
-    {FilterFormula::ALL_PASS_FIRST_ORDER, "ALL_PASS_FIRST_ORDER", false, false},
+    {FilterFormula::FILTER_FORMULA_ALL_PASS, "ALL_PASS", false, false},
+    {FilterFormula::FILTER_FORMULA_EQUALIZER, "EQUALIZER", true, false},
+    {FilterFormula::FILTER_FORMULA_PEAKING, "PEAKING", true, false},
+    {FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK, "PEAKING_3DB_FROM_PEAK", true, false},
+    {FilterFormula::FILTER_FORMULA_LOW_SHELF, "LOW_SHELF", true, false},
+    {FilterFormula::FILTER_FORMULA_HIGH_SHELF, "HIGH_SHELF", true, false},
+    {FilterFormula::FILTER_FORMULA_BASS_SHELF, "BASS_SHELF", false, false},
+    {FilterFormula::FILTER_FORMULA_TREBLE_SHELF, "TREBLE_SHELF", false, false},
+    {FilterFormula::FILTER_FORMULA_LOW_PASS, "LOW_PASS", true, false},
+    {FilterFormula::FILTER_FORMULA_HIGH_PASS, "HIGH_PASS", true, false},
+    {FilterFormula::FILTER_FORMULA_LOW_PASS_CHEBYSHEV, "LOW_PASS_CHEBYSHEV", false, true},
+    {FilterFormula::FILTER_FORMULA_HIGH_PASS_CHEBYSHEV, "HIGH_PASS_CHEBYSHEV", false, true},
+    {FilterFormula::FILTER_FORMULA_LOW_PASS_FIRST_ORDER, "LOW_PASS_FIRST_ORDER", false, false},
+    {FilterFormula::FILTER_FORMULA_HIGH_PASS_FIRST_ORDER, "HIGH_PASS_FIRST_ORDER", false, false},
+    {FilterFormula::FILTER_FORMULA_NOTCH, "NOTCH", true, false},
+    {FilterFormula::FILTER_FORMULA_NOTCH_RBJ, "NOTCH_RBJ", true, false},
+    {FilterFormula::FILTER_FORMULA_BAND_PASS, "BAND_PASS", true, false},
+    {FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ, "BAND_PASS_RBJ", true, false},
+    {FilterFormula::FILTER_FORMULA_PHASE_SHIFT, "PHASE_SHIFT", true, false},
+    {FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ, "PHASE_SHIFT_RBJ", true, false},
+    {FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER, "ALL_PASS_FIRST_ORDER", false, false},
 };
 
-// How the Q passed to design_formula_biquad() comes from the tool's settings
+// How the Q passed to design_formula() comes from the tool's settings
 enum class QRule { Q, BANDWIDTH_HZ, BANDWIDTH_OCTAVES, FIXED };
 struct Rule {
   QRule rule;
@@ -91,7 +94,7 @@ static double q_of(const Rule &r, const Row &row) {
     case QRule::BANDWIDTH_HZ:
       return row.bandwidth > 0.0 ? row.frequency / row.bandwidth : 0.0;
     case QRule::BANDWIDTH_OCTAVES:
-      return q_from_octaves(row.bandwidth, row.sample_rate, row.frequency);
+      return q_from_octaves(row.sample_rate, row.bandwidth, row.frequency);
     case QRule::FIXED:
     default:
       return r.fixed;
@@ -116,11 +119,11 @@ static long difference(const Biquad &tool, const Biquad &ours, double unit) {
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: %s export.csv [fraction_bits, default 23] [allowed LSB, default 0]\n", argv[0]);
+    std::fprintf(stderr, "usage: %s export.csv [fraction_bits, default 23] [allowed LSB, default 1]\n", argv[0]);
     return 2;
   }
   const int fraction_bits = argc > 2 ? std::atoi(argv[2]) : 23;
-  const long allowed = argc > 3 ? std::atol(argv[3]) : 0;
+  const long allowed = argc > 3 ? std::atol(argv[3]) : 1;
   if (fraction_bits < 1 || fraction_bits > 30) {
     std::fprintf(stderr, "fraction_bits must be 1 to 30\n");
     return 2;
@@ -169,41 +172,38 @@ int main(int argc, char **argv) {
       for (const Rule &rule : RULES) {
         if (!type.uses_q && &rule != &RULES[0])
           continue;  // the Q rule does not matter: try once
-        for (const double sign : {1.0, -1.0}) {
-          if (!type.uses_ripple && sign < 0.0)
-            continue;
-          long worst = 0;
-          for (const Row &row : group) {
-            const Biquad ours = design_formula_biquad(type.type, row.sample_rate, row.frequency, row.gain_db,
-                                                      q_of(rule, row), sign * row.ripple_db);
-            worst = std::max(worst, difference(row.tool, ours, unit));
-          }
-          std::string candidate = type.name;
-          if (type.uses_q)
-            candidate += std::string(", ") + rule.name;
-          if (type.uses_ripple)
-            candidate += sign > 0.0 ? ", ripple_db as given" : ", ripple_db negated";
-          if (worst <= allowed) {
-            std::printf("   %-60s reproduces every filter (largest difference %ld LSB)\n", candidate.c_str(), worst);
-            if (first.empty())
-              first = candidate;
-          }
-          if (best < 0 || worst < best) {
-            best = worst;
-            best_name = candidate;
-          }
+        long worst = 0;
+        for (const Row &row : group) {
+          const Biquad ours = internal::design_formula(row.sample_rate, type.type, row.frequency, row.gain_db,
+                                                       q_of(rule, row), row.ripple_db, ShelfRule::SHELF_RULE_BEYOND_6DB)
+                                  .biquad;
+          worst = std::max(worst, difference(row.tool, ours, unit));
+        }
+        std::string candidate = type.name;
+        if (type.uses_q)
+          candidate += std::string(", ") + rule.name;
+        if (type.uses_ripple)
+          candidate += ", ripple_db as given";
+        if (worst <= allowed) {
+          std::printf("   %-60s reproduces every filter (largest difference %ld LSB)\n", candidate.c_str(), worst);
+          if (first.empty())
+            first = candidate;
+        }
+        if (best < 0 || worst < best) {
+          best = worst;
+          best_name = candidate;
         }
       }
     if (first.empty()) {
       all_found = false;
       std::printf("   nothing reproduces every filter; closest: %s, %ld LSB. Check the conversion to the plain form, "
-                  "or this filter needs a new core type\n",
+                  "or this filter needs a new formula\n",
                   best_name.c_str(), best);
     } else {
       table.push_back("| " + name + " | " + first + " |");
     }
   }
-  std::printf("\nmapping table (the first match of each; see docs/ADDING_A_DAC.md):\n| Tool filter | Core type, Q |\n"
+  std::printf("\nmapping table (the first match of each; see docs/ADDING_A_DAC.md):\n| Tool filter | Formula and Q |\n"
               "|---|---|\n");
   for (const std::string &row : table)
     std::printf("%s\n", row.c_str());

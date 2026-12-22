@@ -12,13 +12,13 @@
 // is preserved.
 // ====================================================
 
-// Internal, not part of the API: fdlibm's sin and cos for 0 < x <= pi only, without the large argument reduction;
+// Internal: fdlibm's sin and cos for 0 < x <= pi only, without the large argument reduction;
 // bit for bit std::sin and std::cos on the ESP32; see docs/FILTERS.md#sine-and-cosine
 #pragma once
 
 #include <cstdint>
 
-#include "fixed_point.h"
+#include "double_bits.h"
 
 namespace micro_dsp::internal {
 
@@ -126,9 +126,7 @@ inline int reduce_pi_2(double x, double &y0, double &y1) {
 
 // sin(x) and cos(x) for 0 < x <= pi (s_sin.c, s_cos.c). With want_sin false only cos(x) is given (sin_x is set to 0),
 // and the kernel the value does not need is left out
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+MICRO_DSP_NOINLINE
 inline void sin_cos(double x, double &sin_x, double &cos_x, bool want_sin = true) {
   if ((high_word(x) & ABS_MASK) <= HI_PI_4) {  // |x| <= pi / 4: no reduction
     sin_x = want_sin ? kernel_sin(x, 0.0, false) : 0.0;

@@ -1,5 +1,5 @@
-version: "0.1.0"
-description: "Designs EQ biquad filter coefficients in double precision, with fixed point conversion and DSP byte formats for amplifiers such as the TI TAS58xx"
+version: "0.3.0"
+description: "Designs EQ biquad filter coefficients in double precision, packs them in the fixed point formats of DSP amplifiers (TI TAS58xx, TAS57xx), and checks the response and headroom of a chain"
 url: "https://github.com/micro-dsp/micro-dsp"
 repository: "https://github.com/micro-dsp/micro-dsp.git"
 issues: "https://github.com/micro-dsp/micro-dsp/issues"
@@ -9,3 +9,16 @@ tags:
   - dsp
   - equalizer
   - biquad
+dependencies:
+  idf: ">=6.1"  # the version tested
+files:
+  exclude:
+    - "docs/**"
+    - "examples/**"
+    - "test/**"
+    - "tools/**"
+    - "validation/**"
+    - ".clang-format"
+    - ".clang-tidy"
+    - ".githooks/**"
+    - "library.json"

@@ -1,0 +1,23 @@
+{
+  "name": "micro-dsp",
+  "version": "0.3.0",
+  "description": "Designs EQ biquad filter coefficients in double precision and packs them in the fixed point formats of DSP amplifiers (TI TAS58xx, TAS57xx)",
+  "keywords": ["dsp", "biquad", "equalizer", "filter", "fixed-point", "tas5805m", "tas5825m", "tas5754m", "esp32"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/micro-dsp/micro-dsp"
+  },
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "headers": ["micro_dsp.h", "micro_dsp_formats.h", "micro_dsp_c.h"],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include",
+    "flags": ["-std=gnu++20"],
+    "unflags": ["-std=gnu++11", "-std=gnu++14", "-std=gnu++17"]
+  },
+  "export": {
+    "exclude": ["docs", "examples", "test", "tools", "validation", ".claude", ".clang-format", ".clang-tidy"]
+  }
+}

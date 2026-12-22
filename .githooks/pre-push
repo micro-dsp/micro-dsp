@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 mrtoy-me
+#
+# Before a push: test/lint.sh --require (ESPHome's clang-format 13 and clang-tidy on src/ and include/); a failure or a
+# missing tool stops the push. On Windows without the tools it runs in WSL. Enable once per clone:
+#   git config core.hooksPath .githooks
+# Skip once: git push --no-verify
+cd "$(git rev-parse --show-toplevel)" || exit 1
+echo "pre-push: clang-format and clang-tidy (test/lint.sh)"
+if ! command -v clang-format > /dev/null 2>&1 && command -v wsl.exe > /dev/null 2>&1; then
+  wsl.exe --cd "$(pwd -W 2> /dev/null || pwd)" bash test/lint.sh --require < /dev/null
+else
+  bash test/lint.sh --require < /dev/null
+fi

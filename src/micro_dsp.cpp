@@ -5,23 +5,27 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
-#include "fixed_point.h"
+#include "design_internal.h"
+#include "double_bits.h"
 #include "selected_types.h"
 #include "trig.h"
 
-// Filter design in double precision, optimized for microcontrollers without double precision hardware, the fixed
-// point conversion and the Linkwitz transform (the response and the peak search are in micro_dsp_response.cpp);
-// formulas, sources and the labels; see docs/FILTERS.md
+// Filter design, Linkwitz transform, helpers and to_fixed_word() in double precision; see docs/FILTERS.md
 
 namespace micro_dsp {
 
+using internal::between;
+using internal::FilterFormula;
 using internal::finite;
-using internal::PI;
-static constexpr double TWO_PI = 2.0 * PI;
+using internal::PI_RAD;
+using internal::positive;
+using internal::within;
+static constexpr double TWO_PI_RAD = 2.0 * PI_RAD;
 static constexpr double HALF_LN2 = 0.5 * internal::LN2;  // for 2^(N / 2) = exp(N ln(2) / 2)
 
-// ln(10) / N for 10^(g / N) = exp(g * ln(10) / N)
+// ln(10) / N for 10^(g / N) = exp(g * ln(10) / N); literals: std::numbers::ln10 / N is one bit away
 static constexpr double LN10_DIV_20 = 0.11512925464970228420;
 #ifdef MICRO_DSP_HAS_PEAKING
 static constexpr double LN10_DIV_40 = 0.05756462732485114210;
@@ -31,31 +35,60 @@ static constexpr double LN10_DIV_80 = 0.02878231366242557105;
 #endif
 
 // 10^(gain_db / N) with ln10_div_n = ln(10) / N; 0 dB is exactly 1; not inlined
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+MICRO_DSP_NOINLINE
 static double power_of_ten(double gain_db, double ln10_div_n) {
   return gain_db == 0.0 ? 1.0 : std::exp(gain_db * ln10_div_n);
 }
 
 // w0 = 2 pi f0 / Fs
-static double angular_frequency(double sample_rate, double frequency) { return TWO_PI * frequency / sample_rate; }
+static double angular_frequency(double sample_rate, double frequency) { return TWO_PI_RAD * frequency / sample_rate; }
 
-double db_to_linear(double gain_db) { return power_of_ten(gain_db, LN10_DIV_20); }
+double db_to_linear(double gain_db) noexcept { return power_of_ten(gain_db, LN10_DIV_20); }
+
+// A gain that is not finite is taken as 1.0 with polarity kept returns ok false
+DesignResult design_gain_biquad(double gain_db, bool invert) noexcept {
+  double gain = db_to_linear(gain_db);
+  const bool ok = finite(gain);
+  if (!ok)
+    gain = 1.0;
+  return {{invert ? -gain : gain, 0.0, 0.0, 0.0, 0.0}, ok};
+}
+
+// Finite number above 0, else 0
+MICRO_DSP_NOINLINE static double positive_or_zero(double x) { return positive(x) ? x : 0.0; }
 
 // RBJ cookbook bandwidth in octaves to Q; sinh from exp; written so that NaN gives 0
-double q_from_octaves(double octaves, double sample_rate, double frequency) {
-  // NOLINTNEXTLINE(readability-simplify-boolean-expr): written so that not a number fails
-  if (!(octaves > 0.0 && sample_rate > 0.0 && frequency > 0.0 && frequency < 0.5 * sample_rate))
+double q_from_octaves(double sample_rate, double octaves, double center_frequency) noexcept {
+  if (!positive(octaves) || !positive(sample_rate) || !between(center_frequency, 0.0, 0.5 * sample_rate))
     return 0.0;
-  const double w0 = angular_frequency(sample_rate, frequency);
+  const double w0 = angular_frequency(sample_rate, center_frequency);
   double sin_w0, cos_w0;
   internal::sin_cos(w0, sin_w0, cos_w0);
   const double e = std::exp(HALF_LN2 * octaves * w0 / sin_w0);
-  return 1.0 / (e - 1.0 / e);
+  return positive_or_zero(1.0 / (e - 1.0 / e));
 }
 
-// Zolzer (DAFX 2.3.2) peak filter from an all pass section; see docs/FILTERS.md#equalizer
+// First order all pass corner for a delay: tan(pi fc / Fs) = 1 / (Fs T) at DC, or sin(pi f / Fs) cos(pi f T) /
+// (cos(pi f / Fs) sin(pi f T)) for the phase of the delay at f; see docs/API.md#all_pass_frequency_from_delay
+double all_pass_frequency_from_delay(double sample_rate, double delay_seconds, double at_frequency) noexcept {
+  if (!positive(delay_seconds) || !positive(sample_rate) || !within(at_frequency, 0.0, 0.5 * sample_rate) ||
+      at_frequency == 0.5 * sample_rate)
+    return 0.0;
+  double t = 1.0 / (sample_rate * delay_seconds);
+  if (at_frequency > 0.0) {
+    const double x = PI_RAD * at_frequency * delay_seconds;
+    if (!between(x, 0.0, 0.5 * PI_RAD))  // a delay of half a period or more has no match
+      return 0.0;
+    double sin_x, cos_x, sin_f, cos_f;
+    internal::sin_cos(x, sin_x, cos_x);
+    internal::sin_cos(PI_RAD * at_frequency / sample_rate, sin_f, cos_f);
+    t = sin_f * cos_x / (cos_f * sin_x);
+  }
+  const double frequency = sample_rate / PI_RAD * std::atan(t);
+  return between(frequency, 0.0, 0.5 * sample_rate) ? frequency : 0.0;
+}
+
+// Zolzer peak filter from an all pass section; see docs/FILTERS.md#equalizer
 #ifdef MICRO_DSP_HAS_EQUALIZER
 static Biquad equalizer(double w0, double cos_w0, double gain_db, double q) {
   const double v0 = power_of_ten(gain_db, LN10_DIV_20);
@@ -115,21 +148,20 @@ static Biquad bandwidth_filter(FilterFormula type, double t, double cos_w0) {
   const double inverse_1_plus_t = 1.0 / (1.0 + t);
   const double k = (1.0 - t) * inverse_1_plus_t;
   const double b1 = -2.0 * cos_w0 * inverse_1_plus_t;  // -b (1 + k), the same for the notch and the all pass
-  if (type == FilterFormula::NOTCH || type == FilterFormula::NOTCH_RBJ)
+  if (type == FilterFormula::FILTER_FORMULA_NOTCH || type == FilterFormula::FILTER_FORMULA_NOTCH_RBJ)
     return {inverse_1_plus_t, b1, inverse_1_plus_t, b1, k};
-  if (type == FilterFormula::PHASE_SHIFT || type == FilterFormula::PHASE_SHIFT_RBJ)
+  if (type == FilterFormula::FILTER_FORMULA_PHASE_SHIFT || type == FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ)
     return {k, b1, 1.0, b1, k};
   const double b0 = t * inverse_1_plus_t;
-  if (type == FilterFormula::BAND_PASS_RBJ)
+  if (type == FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ)
     return {b0, 0.0, -b0, b1, k};
   return {b0, 0.0, -b0, -2.0 * cos_w0 * std::sqrt(1.0 + t * t) * inverse_1_plus_t, k};
 }
 #endif
 
-#ifdef MICRO_DSP_HAS_TAN_BANDWIDTH
-// pi / 2: design_formula_biquad() rejects a half bandwidth w0 / (2 Q) of this or more, and keeps a band pass inside
-// Nyquist (2 x this); see docs/FILTERS.md#impossible-inputs
-static constexpr double HALF_PI = 0.5 * PI;
+#ifdef MICRO_DSP_HAS_TAN_HALF_BANDWIDTH
+// pi / 2: a half bandwidth this wide or wider is an impossible input; see docs/FILTERS.md#impossible-inputs
+static constexpr double HALF_PI_RAD = 0.5 * PI_RAD;
 
 // tan(w0 / (2 Q)) from sin and cos
 static double tan_half_bandwidth(double half_bandwidth) {
@@ -143,8 +175,7 @@ static double tan_half_bandwidth(double half_bandwidth) {
 // 3 dB down as an amplitude factor: 10^(-3 / 20)
 static constexpr double MINUS_3_DB = 0.70794578438413791080;
 
-// Orfanidis 1996, eq. 11.4.6, peaking filter, Q 3 dB back from peak
-// see docs/FILTERS.md#peaking-measured-3-db-from-the-peak
+// Orfanidis 1996, peaking filter, Q 3 dB back from peak; see docs/FILTERS.md#peaking-measured-3-db-from-the-peak
 static Biquad peaking_3db_from_peak(double tan_half_bw, double cos_w0, double gain_db) {
   const double g = power_of_ten(gain_db, LN10_DIV_20);
   const double g2 = g * g;
@@ -170,16 +201,52 @@ static Biquad peaking_3db_from_peak(double tan_half_bw, double cos_w0, double ga
 }
 #endif
 
-// 2nd order Chebyshev type I (Orfanidis 1996, 11.6.6) by the bilinear transform
-// see docs/FILTERS.md#chebyshev-low-and-high-pass
+#ifdef MICRO_DSP_HAS_PEAKING_ANALOG_MATCHED
+// Orfanidis 1997 peak with the Nyquist gain of the RBJ analog peak; see
+// docs/FILTERS.md#peaking-matched-to-its-analog-response
+static Biquad peaking_analog_matched(double w0, double cos_w0, double gain_db, double q, bool &ok) {
+  const double g = power_of_ten(std::fabs(gain_db), LN10_DIV_20);  // peak amplitude of the boost, 1 or more
+  const double p = g * g;
+  const double x = (PI_RAD / w0) * (PI_RAD / w0);
+  const double y = (1.0 - x) * (1.0 - x);
+  const double inverse_q2 = 1.0 / (q * q);
+  const double g1_squared = (y + x * g * inverse_q2) / (y + x * inverse_q2 / g);  // the analog peak's gain at Nyquist
+  const double g1 = std::sqrt(g1_squared);
+  const double gb2 = g1 * g;  // the bandwidth gain squared: GB = sqrt(G1 G)
+  if (gb2 <= 1.0)
+    return FLAT_BIQUAD;  // 0 dB
+  const double half_bandwidth = 0.5 * w0 * std::sqrt((g - g1) * inverse_q2 / (gb2 - 1.0));
+  if (!between(half_bandwidth, 0.0, HALF_PI_RAD)) {
+    ok = false;
+    return FLAT_BIQUAD;
+  }
+  const double r = std::sqrt((p - g1_squared) / (p - 1.0));
+  const double w2 = r * (1.0 - cos_w0) / (1.0 + cos_w0);
+  const double f11 = gb2 - g1_squared;
+  const double s = std::sqrt((gb2 - 1.0) * f11);
+  const double dw = (1.0 + (gb2 - 1.0) / s * w2) * tan_half_bandwidth(half_bandwidth);
+  const double c = f11 * dw * dw - 2.0 * w2 * (gb2 - g1 - s);
+  const double d = 2.0 * w2 * (p - g1 - (p - 1.0) * r);
+  const double inverse_f = 1.0 / (p - gb2);
+  const double a = std::sqrt((c + d) * inverse_f);
+  const double b = std::sqrt((p * c + gb2 * d) * inverse_f);
+  const double inverse_n = 1.0 / (1.0 + w2 + a);
+  const double b0 = (g1 + w2 + b) * inverse_n, b1 = -2.0 * (g1 - w2) * inverse_n, b2 = (g1 + w2 - b) * inverse_n;
+  const double a1 = -2.0 * (1.0 - w2) * inverse_n, a2 = (1.0 + w2 - a) * inverse_n;
+  if (gain_db > 0.0)
+    return {b0, b1, b2, a1, a2};
+  const double inverse_b0 = 1.0 / b0;  // a cut is the inverse of the boost (Orfanidis eq. 39)
+  return {inverse_b0, a1 * inverse_b0, a2 * inverse_b0, b1 * inverse_b0, b2 * inverse_b0};
+}
+#endif
+
+// 2nd order Chebyshev type I (Orfanidis 11.6.6); see docs/FILTERS.md#chebyshev-low-and-high-pass
 #ifdef MICRO_DSP_HAS_CHEBYSHEV
 static Biquad chebyshev(bool high, double t, double gain_db, double ripple_db) {
-  if (ripple_db == 0.0)
-    return ALL_PASS_BIQUAD;
-  const double u = power_of_ten(std::fabs(ripple_db), LN10_DIV_20);
+  const double u = power_of_ten(ripple_db, LN10_DIV_20);
   const double inverse_2_epsilon = 0.5 / std::sqrt((u - 1.0) * (u + 1.0));
   const double b = u * inverse_2_epsilon;
-  const double c = ripple_db > 0.0 ? inverse_2_epsilon : b;
+  const double c = inverse_2_epsilon;  // b / u: the ripple peaks at the gain
   const double p = std::sqrt(2.0 * b - 1.0);
   const double t2 = t * t;
   const double pt = p * t;
@@ -200,15 +267,17 @@ static Biquad chebyshev(bool high, double t, double gain_db, double ripple_db) {
 #ifdef MICRO_DSP_HAS_BASS_TREBLE
 static Biquad bass_treble_shelf(bool treble, double sin_w0, double cos_w0, double gain_db, ShelfRule rule) {
   if (gain_db == 0.0)
-    return ALL_PASS_BIQUAD;
+    return FLAT_BIQUAD;
   const double sqrt_a = power_of_ten(gain_db, LN10_DIV_80);
   const double size = std::fabs(gain_db);
-  static constexpr double RULE_DB = 6.0;  // the gain from which (FROM_6DB) or beyond which (BEYOND_6DB) the rule acts
-  if (rule == ShelfRule::FROM_6DB ? size >= RULE_DB : rule == ShelfRule::BEYOND_6DB && size > RULE_DB) {
-    const double a = sqrt_a * sqrt_a;
-    const double g4 = a * a;
-    const double inverse_g4 = 1.0 / g4;
-    const double r = std::sqrt(std::sqrt(gain_db > 0.0 ? g4 - 2.0 * inverse_g4 : inverse_g4 - 2.0 * g4));
+  static constexpr double RULE_DB = 6.0;  // gain used by shelf rules
+  if (rule == ShelfRule::SHELF_RULE_FROM_6DB ? size >= RULE_DB
+                                             : rule == ShelfRule::SHELF_RULE_BEYOND_6DB && size > RULE_DB) {
+    const double big_a = sqrt_a * sqrt_a;
+    const double g = big_a * big_a;  // 10^(gain / 20)
+    const double inverse_g = 1.0 / g;
+    // the rule's frequency factor on the tan(w0 / 2) axis; see docs/FILTERS.md#the-shelf-rule
+    const double r = std::sqrt(std::sqrt(gain_db > 0.0 ? g - 2.0 * inverse_g : inverse_g - 2.0 * g));
     const double t = treble ? sin_w0 / ((1.0 + cos_w0) * r) : r * sin_w0 / (1.0 + cos_w0);
     const double t2 = t * t;
     const double inverse_1_plus_t2 = 1.0 / (1.0 + t2);
@@ -225,361 +294,380 @@ static Biquad first_order(FilterFormula type, double t, double gain_db) {
   const double inverse_1_plus_t = 1.0 / (1.0 + t);
   const double minus_a = (t - 1.0) * inverse_1_plus_t;
 #ifdef MICRO_DSP_HAS_ALL_PASS_FIRST_ORDER
-  if (type == FilterFormula::ALL_PASS_FIRST_ORDER)
+  if (type == FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER)
     return {minus_a, 1.0, 0.0, minus_a, 0.0};
 #endif
-  const bool high = type == FilterFormula::HIGH_PASS_FIRST_ORDER;
+  const bool high = type == FilterFormula::FILTER_FORMULA_HIGH_PASS_FIRST_ORDER;
   const double gain_inverse_1_plus_t = power_of_ten(gain_db, LN10_DIV_20) * inverse_1_plus_t;
   const double b0 = high ? gain_inverse_1_plus_t : t * gain_inverse_1_plus_t;
   return {b0, high ? -b0 : b0, 0.0, minus_a, 0.0};
 }
 #endif
 
-// Whether a type's formula uses Q, so Q must be a finite number above 0: every type but the few listed here. A type
-// added later is checked unless it is listed, the safe default (a Q of 0 then gives the flat biquad, not a division by
-// 0)
+// Whether a type's formula uses Q (then it must be finite and above 0); see docs/FILTERS.md#impossible-inputs
 static bool uses_q(FilterFormula type) {
   switch (type) {
-    case FilterFormula::LOW_PASS_CHEBYSHEV:
-    case FilterFormula::HIGH_PASS_CHEBYSHEV:
-    case FilterFormula::BASS_SHELF:
-    case FilterFormula::TREBLE_SHELF:
-    case FilterFormula::LOW_PASS_FIRST_ORDER:
-    case FilterFormula::HIGH_PASS_FIRST_ORDER:
-    case FilterFormula::ALL_PASS_FIRST_ORDER:
+    case FilterFormula::FILTER_FORMULA_LOW_PASS_CHEBYSHEV:
+    case FilterFormula::FILTER_FORMULA_HIGH_PASS_CHEBYSHEV:
+    case FilterFormula::FILTER_FORMULA_BASS_SHELF:
+    case FilterFormula::FILTER_FORMULA_TREBLE_SHELF:
+    case FilterFormula::FILTER_FORMULA_LOW_PASS_FIRST_ORDER:
+    case FilterFormula::FILTER_FORMULA_HIGH_PASS_FIRST_ORDER:
+    case FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER:
       return false;
     default:
       return true;
   }
 }
 
-static Biquad design_standard(FilterFormula type, double sample_rate, double frequency, double gain_db, double q,
-                              double ripple_db, [[maybe_unused]] ShelfRule shelf_rule) {
-  // impossible inputs give the flat biquad (docs/FILTERS.md#impossible-inputs)
-  if (!(sample_rate > 0.0) || !finite(sample_rate) || !(frequency > 0.0) || !(frequency < sample_rate * 0.5))
-    return ALL_PASS_BIQUAD;
+// An impossible input gives flat biquad with ok false; docs/FILTERS.md#impossible-inputs
+static Biquad impossible(bool &ok) {
+  ok = false;
+  return FLAT_BIQUAD;
+}
+
+// Build a biquad of a standard filter design
+static Biquad design_standard(FilterFormula type, double sample_rate, double frequency, [[maybe_unused]] double gain_db,
+                              [[maybe_unused]] double q, [[maybe_unused]] double ripple_db,
+                              [[maybe_unused]] ShelfRule shelf_rule, bool &ok) {
+  // impossible inputs give the flat biquad with ok false; docs/FILTERS.md#impossible-inputs
+  if (!positive(sample_rate) || !between(frequency, 0.0, sample_rate * 0.5))
+    return impossible(ok);
   if (!finite(gain_db) || !finite(ripple_db))
-    return ALL_PASS_BIQUAD;
-  if (type == FilterFormula::ALL_PASS || type > FilterFormula::ALL_PASS_FIRST_ORDER)
-    return ALL_PASS_BIQUAD;
-  if (uses_q(type) && (!(q > 0.0) || !finite(q)))
-    return ALL_PASS_BIQUAD;
+    return impossible(ok);
+  if (type == FilterFormula::FILTER_FORMULA_ALL_PASS)  // the flat filter asked for
+    return FLAT_BIQUAD;
+  if (uses_q(type) && !positive(q))
+    return impossible(ok);
 
   // w0, cos(w0) and sin(w0) are calculated here once rather than in each filter
   const double w0 = angular_frequency(sample_rate, frequency);
-  // the equalizer,notch, band pass, phase shift, 3 dB peaking do not use sin(w0), so can get cos(w0) alone
+  // the equalizer, notch, band pass, phase shift, 3 dB and analog-matched peaking need cos(w0) alone
   double sin_w0, cos_w0;
 #ifdef MICRO_DSP_HAS_SIN_W0
   internal::sin_cos(w0, sin_w0, cos_w0,
-                    type != FilterFormula::EQUALIZER && type != FilterFormula::NOTCH &&
-                        type != FilterFormula::BAND_PASS && type != FilterFormula::PHASE_SHIFT &&
-                        type != FilterFormula::PEAKING_3DB_FROM_PEAK);
+                    type != FilterFormula::FILTER_FORMULA_EQUALIZER && type != FilterFormula::FILTER_FORMULA_NOTCH &&
+                        type != FilterFormula::FILTER_FORMULA_BAND_PASS &&
+                        type != FilterFormula::FILTER_FORMULA_PHASE_SHIFT &&
+                        type != FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK &&
+                        type != FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED);
 #else
   internal::sin_cos(w0, sin_w0, cos_w0, false);
 #endif
   // each case is built only when its type is (src/selected_types.h); a type left out gives the flat biquad
   switch (type) {
 #ifdef MICRO_DSP_HAS_EQUALIZER
-    case FilterFormula::EQUALIZER:
+    case FilterFormula::FILTER_FORMULA_EQUALIZER:
       return equalizer(w0, cos_w0, gain_db, q);
 #endif
 #ifdef MICRO_DSP_HAS_TAN_BANDWIDTH
 #ifdef MICRO_DSP_HAS_NOTCH
-    case FilterFormula::NOTCH:
+    case FilterFormula::FILTER_FORMULA_NOTCH:
 #endif
 #ifdef MICRO_DSP_HAS_BAND_PASS
-    case FilterFormula::BAND_PASS:
+    case FilterFormula::FILTER_FORMULA_BAND_PASS:
 #endif
 #ifdef MICRO_DSP_HAS_PHASE_SHIFT
-    case FilterFormula::PHASE_SHIFT:
+    case FilterFormula::FILTER_FORMULA_PHASE_SHIFT:
 #endif
 #ifdef MICRO_DSP_HAS_PEAKING_3DB_FROM_PEAK
-    case FilterFormula::PEAKING_3DB_FROM_PEAK:
+    case FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK:
 #endif
     {
       const double half_bandwidth = w0 / (2.0 * q);
-      if (!(half_bandwidth < HALF_PI))
-        return ALL_PASS_BIQUAD;
-      // the centred band pass also needs both band edges w0 -+ half_bandwidth between 0 and Nyquist: otherwise the
-      // centring factor cos(w0) / cos(half_bandwidth) is more than 1 and the filter is unstable (always so below Q 0.5)
-      // NOLINTNEXTLINE(readability-simplify-boolean-expr): written so that not a number fails
-      if (type == FilterFormula::BAND_PASS && !(half_bandwidth < w0 && w0 + half_bandwidth < 2.0 * HALF_PI))
-        return ALL_PASS_BIQUAD;
+      if (!between(half_bandwidth, 0.0, HALF_PI_RAD))
+        return impossible(ok);
+      // check stability of  centred band pass; see docs/FILTERS.md#impossible-inputs
+      if (type == FilterFormula::FILTER_FORMULA_BAND_PASS &&
+          (!between(half_bandwidth, 0.0, w0) || !between(w0 + half_bandwidth, 0.0, 2.0 * HALF_PI_RAD)))
+        return impossible(ok);
 #ifdef MICRO_DSP_HAS_PEAKING_3DB_FROM_PEAK
-      if (type == FilterFormula::PEAKING_3DB_FROM_PEAK)
+      if (type == FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK)
         return peaking_3db_from_peak(tan_half_bandwidth(half_bandwidth), cos_w0, gain_db);
 #endif
 #if defined(MICRO_DSP_HAS_NOTCH) || defined(MICRO_DSP_HAS_BAND_PASS) || defined(MICRO_DSP_HAS_PHASE_SHIFT)
       return bandwidth_filter(type, tan_half_bandwidth(half_bandwidth), cos_w0);
 #else
-        return ALL_PASS_BIQUAD;  // not reached
+        return impossible(ok);  // not reached
 #endif
     }
 #endif
 #ifdef MICRO_DSP_HAS_NOTCH_RBJ
-    case FilterFormula::NOTCH_RBJ:
+    case FilterFormula::FILTER_FORMULA_NOTCH_RBJ:
 #endif
 #ifdef MICRO_DSP_HAS_PHASE_SHIFT_RBJ
-    case FilterFormula::PHASE_SHIFT_RBJ:
+    case FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ:
 #endif
 #ifdef MICRO_DSP_HAS_BAND_PASS_RBJ
-    case FilterFormula::BAND_PASS_RBJ:
+    case FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ:
 #endif
 #ifdef MICRO_DSP_HAS_RBJ_BANDWIDTH
       return bandwidth_filter(type, sin_w0 / (2.0 * q), cos_w0);  // RBJ alpha
 #endif
 #ifdef MICRO_DSP_HAS_LOW_PASS_CHEBYSHEV
-    case FilterFormula::LOW_PASS_CHEBYSHEV:
+    case FilterFormula::FILTER_FORMULA_LOW_PASS_CHEBYSHEV:
 #endif
 #ifdef MICRO_DSP_HAS_HIGH_PASS_CHEBYSHEV
-    case FilterFormula::HIGH_PASS_CHEBYSHEV:
+    case FilterFormula::FILTER_FORMULA_HIGH_PASS_CHEBYSHEV:
 #endif
 #ifdef MICRO_DSP_HAS_CHEBYSHEV
-      return chebyshev(type == FilterFormula::HIGH_PASS_CHEBYSHEV, sin_w0 / (1.0 + cos_w0), gain_db, ripple_db);
+      if (!positive(ripple_db))  // the ripple must be above 0
+        return impossible(ok);
+      return chebyshev(type == FilterFormula::FILTER_FORMULA_HIGH_PASS_CHEBYSHEV, sin_w0 / (1.0 + cos_w0), gain_db,
+                       ripple_db);
 #endif
 #ifdef MICRO_DSP_HAS_LOW_PASS_FIRST_ORDER
-    case FilterFormula::LOW_PASS_FIRST_ORDER:
+    case FilterFormula::FILTER_FORMULA_LOW_PASS_FIRST_ORDER:
 #endif
 #ifdef MICRO_DSP_HAS_HIGH_PASS_FIRST_ORDER
-    case FilterFormula::HIGH_PASS_FIRST_ORDER:
+    case FilterFormula::FILTER_FORMULA_HIGH_PASS_FIRST_ORDER:
 #endif
 #ifdef MICRO_DSP_HAS_ALL_PASS_FIRST_ORDER
-    case FilterFormula::ALL_PASS_FIRST_ORDER:
+    case FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER:
 #endif
 #ifdef MICRO_DSP_HAS_FIRST_ORDER
       return first_order(type, sin_w0 / (1.0 + cos_w0), gain_db);
 #endif
 #ifdef MICRO_DSP_HAS_BASS_SHELF
-    case FilterFormula::BASS_SHELF:
+    case FilterFormula::FILTER_FORMULA_BASS_SHELF:
 #endif
 #ifdef MICRO_DSP_HAS_TREBLE_SHELF
-    case FilterFormula::TREBLE_SHELF:
+    case FilterFormula::FILTER_FORMULA_TREBLE_SHELF:
 #endif
 #ifdef MICRO_DSP_HAS_BASS_TREBLE
-      return bass_treble_shelf(type == FilterFormula::TREBLE_SHELF, sin_w0, cos_w0, gain_db, shelf_rule);
+      return bass_treble_shelf(type == FilterFormula::FILTER_FORMULA_TREBLE_SHELF, sin_w0, cos_w0, gain_db, shelf_rule);
 #endif
 #ifdef MICRO_DSP_HAS_PEAKING
-    case FilterFormula::PEAKING:
+    case FilterFormula::FILTER_FORMULA_PEAKING:
       return peaking(sin_w0, cos_w0, gain_db, q);
 #endif
+#ifdef MICRO_DSP_HAS_PEAKING_ANALOG_MATCHED
+    case FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED:
+      return peaking_analog_matched(w0, cos_w0, gain_db, q, ok);
+#endif
 #ifdef MICRO_DSP_HAS_LOW_SHELF
-    case FilterFormula::LOW_SHELF:
+    case FilterFormula::FILTER_FORMULA_LOW_SHELF:
 #endif
 #ifdef MICRO_DSP_HAS_HIGH_SHELF
-    case FilterFormula::HIGH_SHELF:
+    case FilterFormula::FILTER_FORMULA_HIGH_SHELF:
 #endif
 #if defined(MICRO_DSP_HAS_LOW_SHELF) || defined(MICRO_DSP_HAS_HIGH_SHELF)
-      return shelf(type == FilterFormula::HIGH_SHELF, sin_w0, cos_w0, power_of_ten(gain_db, LN10_DIV_80), q);
+      return shelf(type == FilterFormula::FILTER_FORMULA_HIGH_SHELF, sin_w0, cos_w0, power_of_ten(gain_db, LN10_DIV_80),
+                   q);
 #endif
 #ifdef MICRO_DSP_HAS_LOW_PASS
-    case FilterFormula::LOW_PASS:
+    case FilterFormula::FILTER_FORMULA_LOW_PASS:
 #endif
 #ifdef MICRO_DSP_HAS_HIGH_PASS
-    case FilterFormula::HIGH_PASS:
+    case FilterFormula::FILTER_FORMULA_HIGH_PASS:
 #endif
 #ifdef MICRO_DSP_HAS_PASS
-      return pass(type == FilterFormula::HIGH_PASS, sin_w0, cos_w0, gain_db, q);
+      return pass(type == FilterFormula::FILTER_FORMULA_HIGH_PASS, sin_w0, cos_w0, gain_db, q);
 #endif
     default:
-      return ALL_PASS_BIQUAD;
+      return impossible(ok);
   }
+}
+
+// A failed design: the flat biquad with ok false, written in place, else copy result is a call to memcpy on ESP32
+static DesignResult failed_design() { return {FLAT_BIQUAD, false}; }
+static void set_failed(DesignResult &r) {
+  r.biquad.b0 = 1.0;
+  r.biquad.b1 = 0.0;
+  r.biquad.b2 = 0.0;
+  r.biquad.a1 = 0.0;
+  r.biquad.a2 = 0.0;
+  r.ok = false;
+}
+
+// The five coefficients all finite (a test of the bits, no floating point call)
+static bool all_finite(const Biquad &b) {
+  return finite(b.b0) && finite(b.b1) && finite(b.b2) && finite(b.a1) && finite(b.a2);
+}
+
+// Make a biquad for the design: built where it is returned; declared in design_internal.h so the tests can reach it
+DesignResult internal::design_formula(double sample_rate, FilterFormula type, double frequency, double gain_db,
+                                      double q, double ripple_db, ShelfRule shelf_rule) noexcept {
+  bool ok = true;
+  DesignResult r{design_standard(type, sample_rate, frequency, gain_db, q, ripple_db, shelf_rule, ok), ok};
+  if (!r.ok || !all_finite(r.biquad))
+    set_failed(r);
+  return r;
 }
 
 // Fixed point conversion uses only arithmetic, no ldexp, round or fmax; see docs/FILTERS.md#fixed-point
 
-// The range of a 32 bit fixed point word, and the most fraction bits it can have
-static constexpr double LARGEST_WORD = INT32_MAX, SMALLEST_WORD = INT32_MIN;
+// Range of a 32 bit fixed point word, and the most fraction bits it can have
+static constexpr double LARGEST_WORD = std::numeric_limits<int32_t>::max();
+static constexpr double SMALLEST_WORD = std::numeric_limits<int32_t>::min();
 static constexpr uint8_t MAX_FRACTION_BITS = 31;
 
-// The value of 1 in the fixed point format: 2^fraction_bits, or for FULL_SCALE (2^31 - 1) / 2^(31 - fraction_bits),
-// which maps the largest value just under 2^(31 - fraction_bits) onto INT32_MAX. Dividing by a power of two is exact
+// The value of 1 for to_fixed_word, dividing by a power of two is exact; see docs/API.md#scale
 static double fixed_unit(uint8_t fraction_bits, Scale scale) {
   if (fraction_bits > MAX_FRACTION_BITS)
     fraction_bits = MAX_FRACTION_BITS;
-  if (scale == Scale::POWER_OF_TWO)
+  if (scale == Scale::SCALE_POWER_OF_TWO)
     return static_cast<double>(uint32_t{1} << fraction_bits);
   return LARGEST_WORD / static_cast<double>(uint32_t{1} << (MAX_FRACTION_BITS - fraction_bits));
 }
 
-using internal::round_to_int32;  // see src/fixed_point.h
-
 static int32_t scale_to_fixed(double scaled) {
-  if (!(scaled < LARGEST_WORD))
-    return scaled != scaled ? 0 : INT32_MAX;  // NaN gives 0
-  if (!(scaled > SMALLEST_WORD))
+  if (internal::is_nan(scaled))
+    return 0;
+  if (scaled >= LARGEST_WORD)
+    return INT32_MAX;
+  if (scaled <= SMALLEST_WORD)
     return INT32_MIN;
-  return round_to_int32(scaled);
+  return internal::round_half_away(scaled);
 }
 
-int32_t to_fixed_value(double value, uint8_t fraction_bits, Scale scale) {
+int32_t to_fixed_word(double value, uint8_t fraction_bits, Scale scale) noexcept {
   return scale_to_fixed(value * fixed_unit(fraction_bits, scale));
 }
 
-// The largest integer below the unit, for the stability test on the rounded words: 2^fraction_bits - 1, or for
-// FULL_SCALE (2^31 - 1) / 2^(31 - fraction_bits) without its fraction (which it has unless fraction_bits is 31)
-static int64_t below_unit(uint8_t fraction_bits, Scale scale) {
-  if (scale == Scale::POWER_OF_TWO)
-    return static_cast<int64_t>(uint32_t{1} << fraction_bits) - 1;
-  const unsigned shift = MAX_FRACTION_BITS - fraction_bits;
-  return shift == 0 ? int64_t{INT32_MAX} - 1 : int64_t{INT32_MAX >> shift};
-}
-
-Biquad design_formula_biquad(FilterFormula type, double sample_rate, double frequency, double gain_db, double q,
-                             double ripple_db, ASign form) {
-  Biquad b = design_standard(type, sample_rate, frequency, gain_db, q, ripple_db, ShelfRule::BEYOND_6DB);
-  if (form == ASign::NEGATED) {
-    b.a1 = -b.a1;
-    b.a2 = -b.a2;
-  }
-  return b;
-}
-
-// pi / Fs times the bandwidth or frequency, for the prewarped bandwidth
-double q_from_prewarped_bandwidth(double bandwidth_hz, double sample_rate, double frequency) {
-  // NOLINTNEXTLINE(readability-simplify-boolean-expr): written so that not a number fails
-  if (!(bandwidth_hz > 0.0 && sample_rate > 0.0 && frequency > 0.0 && bandwidth_hz < 0.5 * sample_rate) ||
-      !finite(sample_rate))
+// Declared in design_internal.h so the tests can reach it; defined here, beside design_biquad() which uses it
+double internal::q_from_prewarped_bandwidth(double bandwidth_hz, double sample_rate, double frequency) noexcept {
+  const double nyquist = 0.5 * sample_rate;
+  if (!positive(sample_rate) || !between(bandwidth_hz, 0.0, nyquist) || !between(frequency, 0.0, nyquist))
     return 0.0;
   double sin_x, cos_x;
   internal::sin_cos(0.5 * angular_frequency(sample_rate, bandwidth_hz), sin_x, cos_x);
-  return 0.5 * angular_frequency(sample_rate, frequency) * cos_x / sin_x;  // pi f / (Fs tan(pi BW / Fs))
+  return positive_or_zero(0.5 * angular_frequency(sample_rate, frequency) * cos_x / sin_x);
 }
 
-double bandwidth_hz_from_octaves(double frequency, double octaves) {
-  // NOLINTNEXTLINE(readability-simplify-boolean-expr): written so that not a number fails
-  if (!(frequency > 0.0 && octaves > 0.0) || !finite(octaves))
+double bandwidth_hz_from_octaves(double octaves, double center_frequency) noexcept {
+  if (!positive(center_frequency) || !positive(octaves))
     return 0.0;
   const double h = std::exp(HALF_LN2 * octaves);  // 2^(N / 2)
-  return frequency * (h - 1.0 / h);
+  return positive_or_zero(center_frequency * (h - 1.0 / h));
 }
 
-static FilterFormula peak_type(PeakFormula formula) {
-  if (formula == PeakFormula::ZOLZER)
-    return FilterFormula::EQUALIZER;
-  return formula == PeakFormula::ORFANIDIS ? FilterFormula::PEAKING_3DB_FROM_PEAK : FilterFormula::PEAKING;
+// The rule: Q = f / BW, or the bandwidth measured on the prewarped axis; see docs/FILTERS.md#equalizer-bandwidth
+double internal::q_from_bandwidth_hz(double sample_rate, BandwidthToQ rule, double bandwidth_hz,
+                                     double center_frequency) noexcept {
+  if (rule == BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED)
+    return q_from_prewarped_bandwidth(bandwidth_hz, sample_rate, center_frequency);
+  if (rule != BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW || !positive(sample_rate) || !positive(bandwidth_hz) ||
+      !between(center_frequency, 0.0, 0.5 * sample_rate))
+    return 0.0;
+  return positive_or_zero(center_frequency / bandwidth_hz);
 }
 
-// One switch turns the DacFilter into a formula and its Q from the profile; the formula level does the rest
-Biquad design_dac_biquad(DacFilter filter, double sample_rate, double frequency, double gain_db, double q,
-                         const DacProfile &dac, double ripple_db) {
-  const bool mitra = dac.band == BandFormula::MITRA;
-  FilterFormula type = FilterFormula::ALL_PASS;
-  switch (filter) {
-    case DacFilter::EQ_Q:
-      type = peak_type(dac.eq_q);
+static FilterFormula equalizer_formula(EqualizerFormula formula) {
+  if (formula == EqualizerFormula::EQUALIZER_FORMULA_ZOLZER)
+    return FilterFormula::FILTER_FORMULA_EQUALIZER;
+  return formula == EqualizerFormula::EQUALIZER_FORMULA_ORFANIDIS ? FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK
+                                                                  : FilterFormula::FILTER_FORMULA_PEAKING;
+}
+
+// Are profile's choices all within their enumerations (a profile is plain data, so a C caller's own can hold any value)
+static bool valid_profile(const DacProfile &dac) {
+  return dac.equalizer_by_q <= EqualizerFormula::EQUALIZER_FORMULA_ORFANIDIS &&
+         dac.equalizer_by_bandwidth <= EqualizerFormula::EQUALIZER_FORMULA_ORFANIDIS &&
+         dac.bandwidth_to_q <= BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED &&
+         dac.band_formula <= BandFormula::BAND_FORMULA_MITRA && dac.shelf_rule <= ShelfRule::SHELF_RULE_FROM_6DB;
+}
+
+// Designs a FilterType with the profile's conventions: the profile picks the formula and Q to design with;
+// see docs/API.md#design_biquad, docs/ADDING_A_DAC.md#the-dac-profile-from-the-manufacturers-tuning-software
+DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType type, double frequency,
+                           const FilterSettings &settings) noexcept {
+  // a type out of range or not built, a profile with a value out of range, and both widths given
+  if (type > FilterType::FILTER_TYPE_PHASE_SHIFT_2 || !((MICRO_DSP_BUILT_TYPES >> static_cast<uint8_t>(type)) & 1u) ||
+      !valid_profile(dac) || (settings.q != 0.0 && settings.bandwidth_hz != 0.0))
+    return failed_design();
+  const bool mitra = dac.band_formula == BandFormula::BAND_FORMULA_MITRA;
+  double q = settings.q;
+  FilterFormula formula = FilterFormula::FILTER_FORMULA_ALL_PASS;
+  switch (type) {
+    case FilterType::FILTER_TYPE_EQUALIZER_BY_Q:
+      formula = equalizer_formula(dac.equalizer_by_q);
       break;
-    case DacFilter::EQ_BANDWIDTH_HZ:
-      type = peak_type(dac.eq_bandwidth);
-      q = dac.bandwidth_to_q == BandwidthToQ::PREWARPED ? q_from_prewarped_bandwidth(q, sample_rate, frequency)
-                                                        : frequency / q;
+    case FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH:
+      formula = equalizer_formula(dac.equalizer_by_bandwidth);
+      q = internal::q_from_bandwidth_hz(sample_rate, dac.bandwidth_to_q, settings.bandwidth_hz, frequency);
       break;
-    case DacFilter::PEAKING_EQ:
-      type = FilterFormula::PEAKING;
+    case FilterType::FILTER_TYPE_PEAKING_EQ:
+      formula = FilterFormula::FILTER_FORMULA_PEAKING;
       break;
-    case DacFilter::LOW_SHELF:
-      type = FilterFormula::LOW_SHELF;
+    case FilterType::FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED:
+      formula = FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED;
       break;
-    case DacFilter::HIGH_SHELF:
-      type = FilterFormula::HIGH_SHELF;
+    case FilterType::FILTER_TYPE_BASS_SHELF:
+      formula = FilterFormula::FILTER_FORMULA_BASS_SHELF;
       break;
-    case DacFilter::BASS_SHELF:
-      type = FilterFormula::BASS_SHELF;
+    case FilterType::FILTER_TYPE_TREBLE_SHELF:
+      formula = FilterFormula::FILTER_FORMULA_TREBLE_SHELF;
       break;
-    case DacFilter::TREBLE_SHELF:
-      type = FilterFormula::TREBLE_SHELF;
+    case FilterType::FILTER_TYPE_LOW_SHELF:
+      formula = FilterFormula::FILTER_FORMULA_LOW_SHELF;
       break;
-    case DacFilter::LOW_PASS:
-      type = FilterFormula::LOW_PASS;
+    case FilterType::FILTER_TYPE_HIGH_SHELF:
+      formula = FilterFormula::FILTER_FORMULA_HIGH_SHELF;
       break;
-    case DacFilter::HIGH_PASS:
-      type = FilterFormula::HIGH_PASS;
+    case FilterType::FILTER_TYPE_BUTTERWORTH_LOW_PASS_1:
+      formula = FilterFormula::FILTER_FORMULA_LOW_PASS_FIRST_ORDER;
       break;
-    case DacFilter::BUTTERWORTH_LOW_PASS_1:
-      type = FilterFormula::LOW_PASS_FIRST_ORDER;
+    case FilterType::FILTER_TYPE_BUTTERWORTH_HIGH_PASS_1:
+      formula = FilterFormula::FILTER_FORMULA_HIGH_PASS_FIRST_ORDER;
       break;
-    case DacFilter::BUTTERWORTH_HIGH_PASS_1:
-      type = FilterFormula::HIGH_PASS_FIRST_ORDER;
+    case FilterType::FILTER_TYPE_VARIABLE_Q_LOW_PASS_2:
+      formula = FilterFormula::FILTER_FORMULA_LOW_PASS;
       break;
-    case DacFilter::BUTTERWORTH_LOW_PASS_2:
-    case DacFilter::BUTTERWORTH_HIGH_PASS_2:
-      type = filter == DacFilter::BUTTERWORTH_LOW_PASS_2 ? FilterFormula::LOW_PASS : FilterFormula::HIGH_PASS;
+    case FilterType::FILTER_TYPE_VARIABLE_Q_HIGH_PASS_2:
+      formula = FilterFormula::FILTER_FORMULA_HIGH_PASS;
+      break;
+    case FilterType::FILTER_TYPE_BUTTERWORTH_LOW_PASS_2:
+    case FilterType::FILTER_TYPE_BUTTERWORTH_HIGH_PASS_2:
+      formula = type == FilterType::FILTER_TYPE_BUTTERWORTH_LOW_PASS_2 ? FilterFormula::FILTER_FORMULA_LOW_PASS
+                                                                       : FilterFormula::FILTER_FORMULA_HIGH_PASS;
       q = dac.q_butterworth;
       break;
-    case DacFilter::LINKWITZ_RILEY_LOW_PASS_2:
-    case DacFilter::LINKWITZ_RILEY_HIGH_PASS_2:
-      type = filter == DacFilter::LINKWITZ_RILEY_LOW_PASS_2 ? FilterFormula::LOW_PASS : FilterFormula::HIGH_PASS;
+    case FilterType::FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2:
+    case FilterType::FILTER_TYPE_LINKWITZ_RILEY_HIGH_PASS_2:
+      formula = type == FilterType::FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2 ? FilterFormula::FILTER_FORMULA_LOW_PASS
+                                                                          : FilterFormula::FILTER_FORMULA_HIGH_PASS;
       q = dac.q_linkwitz_riley;
       break;
-    case DacFilter::BESSEL_LOW_PASS_2:
-    case DacFilter::BESSEL_HIGH_PASS_2:
-      type = filter == DacFilter::BESSEL_LOW_PASS_2 ? FilterFormula::LOW_PASS : FilterFormula::HIGH_PASS;
+    case FilterType::FILTER_TYPE_BESSEL_LOW_PASS_2:
+    case FilterType::FILTER_TYPE_BESSEL_HIGH_PASS_2:
+      formula = type == FilterType::FILTER_TYPE_BESSEL_LOW_PASS_2 ? FilterFormula::FILTER_FORMULA_LOW_PASS
+                                                                  : FilterFormula::FILTER_FORMULA_HIGH_PASS;
       q = dac.q_bessel;
       break;
-    case DacFilter::CHEBYSHEV_LOW_PASS_2:
-      type = FilterFormula::LOW_PASS_CHEBYSHEV;
+    case FilterType::FILTER_TYPE_CHEBYSHEV_LOW_PASS_2:
+      formula = FilterFormula::FILTER_FORMULA_LOW_PASS_CHEBYSHEV;
       break;
-    case DacFilter::CHEBYSHEV_HIGH_PASS_2:
-      type = FilterFormula::HIGH_PASS_CHEBYSHEV;
+    case FilterType::FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2:
+      formula = FilterFormula::FILTER_FORMULA_HIGH_PASS_CHEBYSHEV;
       break;
-    case DacFilter::NOTCH:
-      type = mitra ? FilterFormula::NOTCH : FilterFormula::NOTCH_RBJ;
+    case FilterType::FILTER_TYPE_NOTCH:
+      formula = mitra ? FilterFormula::FILTER_FORMULA_NOTCH : FilterFormula::FILTER_FORMULA_NOTCH_RBJ;
+      q = internal::q_from_bandwidth_hz(sample_rate, BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW, settings.bandwidth_hz,
+                                        frequency);
       break;
-    case DacFilter::BAND_PASS:
-      type = mitra ? FilterFormula::BAND_PASS : FilterFormula::BAND_PASS_RBJ;
+    case FilterType::FILTER_TYPE_BAND_PASS:
+      formula = mitra ? FilterFormula::FILTER_FORMULA_BAND_PASS : FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ;
+      q = internal::q_from_bandwidth_hz(sample_rate, BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW, settings.bandwidth_hz,
+                                        frequency);
       break;
-    case DacFilter::PHASE_SHIFT_2:
-      type = mitra ? FilterFormula::PHASE_SHIFT : FilterFormula::PHASE_SHIFT_RBJ;
+    case FilterType::FILTER_TYPE_PHASE_SHIFT_2:
+      formula = mitra ? FilterFormula::FILTER_FORMULA_PHASE_SHIFT : FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ;
+      q = internal::q_from_bandwidth_hz(sample_rate, BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW, settings.bandwidth_hz,
+                                        frequency);
       break;
-    case DacFilter::PHASE_SHIFT_1:
-      type = FilterFormula::ALL_PASS_FIRST_ORDER;
+    case FilterType::FILTER_TYPE_PHASE_SHIFT_1:
+      formula = FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER;
       break;
-    default:  // DacFilter::FLAT and values out of range
-      break;
+    default:  // values out of range, already refused above
+      return failed_design();
   }
-  return design_standard(type, sample_rate, frequency, gain_db, q, ripple_db, dac.shelf_rule);
+  return internal::design_formula(sample_rate, formula, frequency, settings.gain_db, q, settings.ripple_db,
+                                  dac.shelf_rule);
 }
 
-FixedBiquad to_fixed_biquad(const Biquad &biquad, uint8_t fraction_bits, bool negate_a, Scale scale, Overflow overflow,
-                            ASign form) {
-  // SCALE_NUMERATOR scales b0, b1, b2 together to fit and nothing is clipped; more than 31 fraction bits fails
-  // see docs/FILTERS.md#fixed-point
-  const FixedBiquad fail{{0, 0, 0, 0, 0}, false, 1.0};
-  if (fraction_bits > MAX_FRACTION_BITS)
-    return fail;
-  const double unit = fixed_unit(fraction_bits, scale);
-  double largest = std::fabs(biquad.b0);
-  if (std::fabs(biquad.b1) > largest)
-    largest = std::fabs(biquad.b1);
-  if (std::fabs(biquad.b2) > largest)
-    largest = std::fabs(biquad.b2);
-  largest *= unit;
-  const double fit = overflow == Overflow::SCALE_NUMERATOR && largest > LARGEST_WORD ? LARGEST_WORD / largest : 1.0;
-  const double from_input = negate_a != (form == ASign::NEGATED) ? -1.0 : 1.0;  // stored against the input
-  const double scaled[5] = {biquad.b0 * fit * unit, biquad.b1 * fit * unit, biquad.b2 * fit * unit,
-                            from_input * biquad.a1 * unit, from_input * biquad.a2 * unit};
-  // each value rounded and checked against the 32 bit range in integer arithmetic, as pack_biquad() does (the same
-  // result as rounding in double precision, without its software calls); no saturation, as scale_to_fixed() has
-  int32_t words[5];
-  for (int i = 0; i < 5; i++) {
-    if (!internal::fits(internal::round_bits(scaled[i], 0), INT32_MAX, words[i]))
-      return fail;
-  }
-  // the rounded filter must still be stable: at low frequencies relative to the sample rate the poles sit so close to
-  // z = 1 that rounding a1 and a2 can put them on or outside the unit circle. Tested on the words, standard signs
-  const int64_t a1 = negate_a ? -int64_t{words[3]} : int64_t{words[3]};
-  const int64_t a2 = negate_a ? -int64_t{words[4]} : int64_t{words[4]};
-  if (!internal::stable_words(a1, a2, below_unit(fraction_bits, scale)))
-    return fail;
-  return {{words[0], words[1], words[2], words[3], words[4]}, true, fit};
-}
-
-// One side of the transformed section: s^2 + (w / q) s + w^2 by the bilinear transform, in x = w / k, before
-// division by a0: x^2 + x / q + 1, 2 (x^2 - 1), x^2 - x / q + 1. One function for the numerator and the denominator
-// Not inlined: linkwitz_transform() calls it twice, and the compiler would copy its double precision arithmetic (a
-// software call for each operation on the ESP32) into both places.
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
+// One side of the transformed section, not inlined (called twice); see docs/FILTERS.md#linkwitz-transform
+MICRO_DSP_NOINLINE
 static void bilinear_side(double x, double q, double out[3]) {
   const double x2 = x * x, x_q = x / q;
   out[0] = x2 + x_q + 1.0;
@@ -587,23 +675,30 @@ static void bilinear_side(double x, double q, double out[3]) {
   out[2] = x2 - x_q + 1.0;
 }
 
-// Linkwitz transform by the bilinear transform prewarped at fc = (f0 + fp) / 2, in x = (f / fc) tan(pi fc / Fs);
-// see docs/FILTERS.md#linkwitz-transform
-Biquad linkwitz_transform(double f0, double q0, double fp, double qp, double sample_rate) {
+// Linkwitz transform by the bilinear transform prewarped; see docs/FILTERS.md#linkwitz-transform
+static Biquad linkwitz_transform(double sample_rate, double f0, double q0, double fp, double qp, bool &ok) {
   const double nyquist = 0.5 * sample_rate;
-  // NOLINTNEXTLINE(readability-simplify-boolean-expr): written so that not a number fails
-  if (!(f0 > 0.0 && f0 < nyquist && fp > 0.0 && fp < nyquist && q0 > 0.0 && qp > 0.0) || !finite(sample_rate) ||
-      !finite(q0) || !finite(qp))
-    return ALL_PASS_BIQUAD;
+  if (!positive(sample_rate) || !between(f0, 0.0, nyquist) || !between(fp, 0.0, nyquist) || !positive(q0) ||
+      !positive(qp))
+    return impossible(ok);
   const double fc = 0.5 * (f0 + fp);
   double sin_c, cos_c;
-  internal::sin_cos(PI * fc / sample_rate, sin_c, cos_c);
+  internal::sin_cos(PI_RAD * fc / sample_rate, sin_c, cos_c);
   const double t = sin_c / cos_c;  // tan(pi fc / Fs), fc below Nyquist so cos is above 0
   double num[3], den[3];
   bilinear_side(f0 / fc * t, q0, num);
   bilinear_side(fp / fc * t, qp, den);
   const double inv_a0 = 1.0 / den[0];
   return {num[0] * inv_a0, num[1] * inv_a0, num[2] * inv_a0, den[1] * inv_a0, den[2] * inv_a0};
+}
+
+// Calculate linkwitz transform, built where it is returned
+DesignResult design_linkwitz_transform(double sample_rate, double f0, double q0, double fp, double qp) noexcept {
+  bool ok = true;
+  DesignResult r{linkwitz_transform(sample_rate, f0, q0, fp, qp, ok), ok};
+  if (!r.ok || !all_finite(r.biquad))
+    set_failed(r);
+  return r;
 }
 
 }  // namespace micro_dsp

@@ -12,118 +12,145 @@
 #include "micro_dsp_formats.h"
 
 using micro_dsp::BiquadFormat;
-using micro_dsp::FilterFormula;
-using micro_dsp::Overflow;
+using micro_dsp::FilterType;
 using micro_dsp::Scale;
 
 // The C enumerations must keep the C++ values, so a cast converts them
-static_assert(static_cast<int>(FilterFormula::PHASE_SHIFT) == MICRO_DSP_FILTER_FORMULA_PHASE_SHIFT,
-              "C and C++ filter types differ");
-static_assert(static_cast<int>(FilterFormula::ALL_PASS_FIRST_ORDER) == MICRO_DSP_FILTER_FORMULA_ALL_PASS_FIRST_ORDER,
-              "C and C++ filter types differ");
-static_assert(static_cast<int>(FilterFormula::TREBLE_SHELF) == MICRO_DSP_FILTER_FORMULA_TREBLE_SHELF,
-              "C and C++ filter types differ");
-static_assert(static_cast<int>(FilterFormula::BAND_PASS) == MICRO_DSP_FILTER_FORMULA_BAND_PASS,
-              "C and C++ filter types differ");
-static_assert(static_cast<int>(Scale::FULL_SCALE) == MICRO_DSP_FULL_SCALE, "C and C++ scales differ");
-static_assert(static_cast<int>(Overflow::STRICT) == MICRO_DSP_STRICT, "C and C++ overflow options differ");
+// every value of each is checked here, so a value added to one list and not the other does not build
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_EQUALIZER_BY_Q) == MICRO_DSP_FILTER_TYPE_EQUALIZER_BY_Q);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH) ==
+              MICRO_DSP_FILTER_TYPE_EQUALIZER_BY_BANDWIDTH);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_PEAKING_EQ) == MICRO_DSP_FILTER_TYPE_PEAKING_EQ);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED) ==
+              MICRO_DSP_FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_BASS_SHELF) == MICRO_DSP_FILTER_TYPE_BASS_SHELF);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_TREBLE_SHELF) == MICRO_DSP_FILTER_TYPE_TREBLE_SHELF);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_LOW_SHELF) == MICRO_DSP_FILTER_TYPE_LOW_SHELF);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_HIGH_SHELF) == MICRO_DSP_FILTER_TYPE_HIGH_SHELF);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_BUTTERWORTH_LOW_PASS_1) ==
+              MICRO_DSP_FILTER_TYPE_BUTTERWORTH_LOW_PASS_1);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_BUTTERWORTH_HIGH_PASS_1) ==
+              MICRO_DSP_FILTER_TYPE_BUTTERWORTH_HIGH_PASS_1);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_VARIABLE_Q_LOW_PASS_2) ==
+              MICRO_DSP_FILTER_TYPE_VARIABLE_Q_LOW_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_VARIABLE_Q_HIGH_PASS_2) ==
+              MICRO_DSP_FILTER_TYPE_VARIABLE_Q_HIGH_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_BUTTERWORTH_LOW_PASS_2) ==
+              MICRO_DSP_FILTER_TYPE_BUTTERWORTH_LOW_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_BUTTERWORTH_HIGH_PASS_2) ==
+              MICRO_DSP_FILTER_TYPE_BUTTERWORTH_HIGH_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2) ==
+              MICRO_DSP_FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_LINKWITZ_RILEY_HIGH_PASS_2) ==
+              MICRO_DSP_FILTER_TYPE_LINKWITZ_RILEY_HIGH_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_BESSEL_LOW_PASS_2) == MICRO_DSP_FILTER_TYPE_BESSEL_LOW_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_BESSEL_HIGH_PASS_2) == MICRO_DSP_FILTER_TYPE_BESSEL_HIGH_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_CHEBYSHEV_LOW_PASS_2) ==
+              MICRO_DSP_FILTER_TYPE_CHEBYSHEV_LOW_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2) ==
+              MICRO_DSP_FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_NOTCH) == MICRO_DSP_FILTER_TYPE_NOTCH);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_BAND_PASS) == MICRO_DSP_FILTER_TYPE_BAND_PASS);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_1) == MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_1);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_2) == MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_2);
+static_assert(sizeof(micro_dsp::FilterSettings) == 4 * sizeof(double) &&
+                  alignof(micro_dsp::FilterSettings) == alignof(double),
+              "C and C++ filter settings differ");
+static_assert(static_cast<int>(Scale::SCALE_POWER_OF_TWO) == MICRO_DSP_SCALE_POWER_OF_TWO);
+static_assert(static_cast<int>(Scale::SCALE_FULL_SCALE) == MICRO_DSP_SCALE_FULL_SCALE);
+static_assert(static_cast<int>(micro_dsp::ASign::A_SIGN_STANDARD) == MICRO_DSP_A_SIGN_STANDARD);
+static_assert(static_cast<int>(micro_dsp::ASign::A_SIGN_NEGATED) == MICRO_DSP_A_SIGN_NEGATED);
 
-static micro_dsp_biquad to_c(const micro_dsp::Biquad &b) { return {b.b0, b.b1, b.b2, b.a1, b.a2}; }
+// Last value of each C enumeration: a value beyond it (or below 0) gives ok false, never another value's result
+static bool in_range(int value, int last) { return value >= 0 && value <= last; }
 
-micro_dsp_biquad micro_dsp_design_formula_biquad(micro_dsp_filter_formula type, double sample_rate, double frequency,
-                                                 double gain_db, double q, double ripple_db, micro_dsp_a_sign form) {
-  return to_c(micro_dsp::design_formula_biquad(static_cast<FilterFormula>(type), sample_rate, frequency, gain_db, q,
-                                               ripple_db, static_cast<micro_dsp::ASign>(form)));
+// The failed design, as the C++ functions give it
+static micro_dsp_design_result failed_c() {
+  micro_dsp_design_result r;
+  r.biquad.b0 = 1.0;
+  r.biquad.b1 = 0.0;
+  r.biquad.b2 = 0.0;
+  r.biquad.a1 = 0.0;
+  r.biquad.a2 = 0.0;
+  r.ok = false;
+  return r;
 }
 
-static_assert(static_cast<int>(micro_dsp::DacFilter::PHASE_SHIFT_1) == MICRO_DSP_DAC_FILTER_PHASE_SHIFT_1,
-              "C and C++ filters differ");
-static_assert(static_cast<int>(micro_dsp::DacFilter::NOTCH) == MICRO_DSP_DAC_FILTER_NOTCH, "C and C++ filters differ");
+static micro_dsp_design_result to_c(const micro_dsp::DesignResult &r) { return {r.biquad, r.ok}; }
 
-// A C handle is a C++ DacProfile seen through an incomplete C type
-static const micro_dsp_dac_profile *handle(const micro_dsp::DacProfile &dac) noexcept {
-  return reinterpret_cast<const micro_dsp_dac_profile *>(&dac);
-}
-const micro_dsp_dac_profile *const micro_dsp_standard = handle(micro_dsp::STANDARD);
-const micro_dsp_dac_profile *const micro_dsp_ti_tas58xx = handle(micro_dsp::TI_TAS58XX);
-const micro_dsp_dac_profile *const micro_dsp_ti_tas57xx = handle(micro_dsp::TI_TAS57XX);
+// The flat biquad: the C++ constant, one object for both interfaces
+constinit const micro_dsp_biquad micro_dsp_flat_biquad = micro_dsp::FLAT_BIQUAD;
 
-micro_dsp_biquad micro_dsp_design_dac_biquad(micro_dsp_dac_filter filter, double sample_rate, double frequency,
-                                             double gain_db, double q, const micro_dsp_dac_profile *dac,
-                                             double ripple_db) {
-  const micro_dsp::DacProfile &profile =
-      dac == nullptr ? micro_dsp::STANDARD : *reinterpret_cast<const micro_dsp::DacProfile *>(dac);
-  return to_c(micro_dsp::design_dac_biquad(static_cast<micro_dsp::DacFilter>(filter), sample_rate, frequency, gain_db,
-                                           q, profile, ripple_db));
+// A C handle is the address of the C++ profile (one shared type): a constant, set at build time, no start-up code
+constinit const micro_dsp_dac_profile *const micro_dsp_standard_profile = &micro_dsp::STANDARD_PROFILE;
+constinit const micro_dsp_dac_profile *const micro_dsp_ti_tas58xx_profile = &micro_dsp::TI_TAS58XX_PROFILE;
+constinit const micro_dsp_dac_profile *const micro_dsp_ti_tas57xx_profile = &micro_dsp::TI_TAS57XX_PROFILE;
+
+micro_dsp_design_result micro_dsp_design_biquad(double sample_rate, const micro_dsp_dac_profile *dac,
+                                                micro_dsp_filter_type type, double frequency,
+                                                const micro_dsp_filter_settings *settings) {
+  if (settings == nullptr || !in_range(type, MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_2))
+    return failed_c();
+  const micro_dsp::DacProfile &profile = dac == nullptr ? micro_dsp::STANDARD_PROFILE : *dac;
+  return to_c(micro_dsp::design_biquad(sample_rate, profile, static_cast<FilterType>(type), frequency, *settings));
 }
 
-double micro_dsp_q_from_prewarped_bandwidth(double bandwidth_hz, double sample_rate, double frequency) {
-  return micro_dsp::q_from_prewarped_bandwidth(bandwidth_hz, sample_rate, frequency);
+double micro_dsp_bandwidth_hz_from_octaves(double octaves, double center_frequency) {
+  return micro_dsp::bandwidth_hz_from_octaves(octaves, center_frequency);
 }
 
-double micro_dsp_bandwidth_hz_from_octaves(double frequency, double octaves) {
-  return micro_dsp::bandwidth_hz_from_octaves(frequency, octaves);
-}
-
-micro_dsp_fixed_biquad micro_dsp_to_fixed_biquad(const micro_dsp_biquad *biquad, uint8_t fraction_bits, bool negate_a,
-                                                 micro_dsp_scale scale, micro_dsp_overflow overflow,
-                                                 micro_dsp_a_sign form) {
-  if (biquad == nullptr)
-    return {{0, 0, 0, 0, 0}, false, 1.0};
-  const micro_dsp::Biquad b{biquad->b0, biquad->b1, biquad->b2, biquad->a1, biquad->a2};
-  const micro_dsp::FixedBiquad r =
-      micro_dsp::to_fixed_biquad(b, fraction_bits, negate_a, static_cast<Scale>(scale), static_cast<Overflow>(overflow),
-                                 static_cast<micro_dsp::ASign>(form));
-  return {{r.coefficients.b0, r.coefficients.b1, r.coefficients.b2, r.coefficients.a1, r.coefficients.a2},
-          r.ok,
-          r.numerator_scale};
-}
-
-int32_t micro_dsp_to_fixed_value(double value, uint8_t fraction_bits, micro_dsp_scale scale) {
-  return micro_dsp::to_fixed_value(value, fraction_bits, static_cast<Scale>(scale));
+int32_t micro_dsp_to_fixed_word(double value, uint8_t fraction_bits, micro_dsp_scale scale) {
+  if (!in_range(scale, MICRO_DSP_SCALE_FULL_SCALE))
+    return 0;
+  return micro_dsp::to_fixed_word(value, fraction_bits, static_cast<Scale>(scale));
 }
 
 double micro_dsp_db_to_linear(double gain_db) { return micro_dsp::db_to_linear(gain_db); }
 
-// a C array of biquads is read as the C++ type: the same five doubles in the same order
-static_assert(sizeof(micro_dsp_biquad) == sizeof(micro_dsp::Biquad), "C and C++ biquads differ");
-static_assert(offsetof(micro_dsp_biquad, a2) == offsetof(micro_dsp::Biquad, a2), "C and C++ biquads differ");
-static const micro_dsp::Biquad *from_c(const micro_dsp_biquad *biquads) {
-  return reinterpret_cast<const micro_dsp::Biquad *>(biquads);
+micro_dsp_design_result micro_dsp_design_gain_biquad(double gain_db, bool invert) {
+  return to_c(micro_dsp::design_gain_biquad(gain_db, invert));
 }
 
-micro_dsp_biquad micro_dsp_gain_biquad(double gain_db, bool invert) {
-  return to_c(micro_dsp::gain_biquad(gain_db, invert));
+double micro_dsp_all_pass_frequency_from_delay(double sample_rate, double delay_seconds, double at_frequency) {
+  return micro_dsp::all_pass_frequency_from_delay(sample_rate, delay_seconds, at_frequency);
 }
 
-double micro_dsp_all_pass_frequency_for_delay(double delay_seconds) {
-  return micro_dsp::all_pass_frequency_for_delay(delay_seconds);
+micro_dsp_design_result micro_dsp_design_linkwitz_transform(double sample_rate, double f0, double q0, double fp,
+                                                            double qp) {
+  return to_c(micro_dsp::design_linkwitz_transform(sample_rate, f0, q0, fp, qp));
 }
 
-micro_dsp_biquad micro_dsp_linkwitz_transform(double f0, double q0, double fp, double qp, double sample_rate) {
-  return to_c(micro_dsp::linkwitz_transform(f0, q0, fp, qp, sample_rate));
-}
-
-double micro_dsp_magnitude_db(const micro_dsp_biquad *biquad, double frequency, double sample_rate) {
-  if (biquad == nullptr)
+double micro_dsp_calculate_gain_db(double sample_rate, const micro_dsp_biquad *biquads, size_t count,
+                                   double frequency) {
+  if (biquads == nullptr && count != 0)
     return std::nan("");
-  return micro_dsp::magnitude_db(*from_c(biquad), frequency, sample_rate);
+  return micro_dsp::calculate_gain_db(sample_rate, {biquads, count}, frequency);
 }
 
-double micro_dsp_chain_magnitude_db(const micro_dsp_biquad *biquads, size_t count, double frequency,
-                                    double sample_rate) {
-  return micro_dsp::chain_magnitude_db(from_c(biquads), count, frequency, sample_rate);
+bool micro_dsp_peak_search_fits(const micro_dsp_biquad *biquads, size_t count) {
+  if (biquads == nullptr && count != 0)
+    return false;
+  return micro_dsp::peak_search_fits({biquads, count});
 }
 
-micro_dsp_chain_peak micro_dsp_chain_peak_db(const micro_dsp_biquad *biquads, size_t count, double sample_rate,
-                                             double f_start, double f_stop, unsigned steps_per_octave) {
-  const micro_dsp::ChainPeak p =
-      micro_dsp::chain_peak_db(from_c(biquads), count, sample_rate, f_start, f_stop, steps_per_octave);
-  return {p.gain_db, p.frequency};
+micro_dsp_peak_result micro_dsp_search_peak_gain_db(double sample_rate, const micro_dsp_biquad *biquads, size_t count,
+                                                    double f_start, double f_stop, bool along) {
+  // one result, filled in field by field and returned in place: a copy of the whole is a call to memcpy on the ESP32
+  micro_dsp_peak_result out;
+  out.ok = false;
+  out.gain_db = std::nan("");
+  out.frequency = out.gain_db;
+  if (biquads == nullptr && count != 0)
+    return out;
+  const micro_dsp::PeakResult p = micro_dsp::search_peak_gain_db(sample_rate, {biquads, count}, f_start, f_stop, along);
+  out.ok = p.ok;
+  out.gain_db = p.gain_db;
+  out.frequency = p.frequency;
+  return out;
 }
 
-double micro_dsp_q_from_octaves(double octaves, double sample_rate, double frequency) {
-  return micro_dsp::q_from_octaves(octaves, sample_rate, frequency);
+double micro_dsp_q_from_octaves(double sample_rate, double octaves, double center_frequency) {
+  return micro_dsp::q_from_octaves(sample_rate, octaves, center_frequency);
 }
 
 // ---- the DSP layer ----
@@ -131,30 +158,19 @@ double micro_dsp_q_from_octaves(double octaves, double sample_rate, double frequ
 static_assert(MICRO_DSP_MAX_PACKED_BIQUAD_BYTES == micro_dsp::MAX_PACKED_BIQUAD_BYTES,
               "C and C++ largest biquad sizes differ");
 
-// A C handle is a C++ BiquadFormat seen through an incomplete C type
-static const micro_dsp_format *handle(const BiquadFormat &format) noexcept {
-  return reinterpret_cast<const micro_dsp_format *>(&format);
-}
-static const BiquadFormat *format_of(const micro_dsp_format *handle) {
-  return reinterpret_cast<const BiquadFormat *>(handle);
-}
+// A C handle is the address of the C++ format (one shared type), set at build time
+constinit const micro_dsp_format *const micro_dsp_ti_tas58xx_eq_format = &micro_dsp::TI_TAS58XX_EQ_FORMAT;
+constinit const micro_dsp_format *const micro_dsp_ti_tas57xx_eq_format = &micro_dsp::TI_TAS57XX_EQ_FORMAT;
+constinit const micro_dsp_format *const micro_dsp_ti_tas57xx_bass_enhancer_format =
+    &micro_dsp::TI_TAS57XX_BASS_ENHANCER_FORMAT;
 
-const micro_dsp_format *const micro_dsp_ti_tas58xx_eq = handle(micro_dsp::TI_TAS58XX_EQ);
-const micro_dsp_format *const micro_dsp_ti_tas57xx_eq = handle(micro_dsp::TI_TAS57XX_EQ);
-const micro_dsp_format *const micro_dsp_ti_tas57xx_bass_enhancer = handle(micro_dsp::TI_TAS57XX_BASS_ENHANCER);
-
-static micro_dsp_pack_result to_c(const micro_dsp::PackResult &r) { return {r.ok, r.numerator_scale, r.bytes}; }
-
-uint8_t micro_dsp_packed_biquad_bytes(const micro_dsp_format *format) {
-  return format == nullptr ? 0 : micro_dsp::packed_biquad_bytes(*format_of(format));
-}
+static micro_dsp_pack_result to_c(const micro_dsp::PackResult &r) { return {r.numerator_scale, r.bytes_written, r.ok}; }
 
 micro_dsp_pack_result micro_dsp_pack_biquad(const micro_dsp_format *format, const micro_dsp_biquad *biquad,
-                                            uint8_t *out, micro_dsp_a_sign form) {
-  if (format == nullptr || biquad == nullptr)
-    return {false, 1.0, 0};
-  const micro_dsp::Biquad b{biquad->b0, biquad->b1, biquad->b2, biquad->a1, biquad->a2};
-  return to_c(micro_dsp::pack_biquad(*format_of(format), b, out, static_cast<micro_dsp::ASign>(form)));
+                                            micro_dsp_a_sign form, uint8_t *out, size_t out_size) {
+  if (format == nullptr || biquad == nullptr || out == nullptr || !in_range(form, MICRO_DSP_A_SIGN_NEGATED))
+    return {1.0, 0, false};
+  return to_c(micro_dsp::pack_biquad(*format, *biquad, static_cast<micro_dsp::ASign>(form), {out, out_size}));
 }
 
-const char *micro_dsp_version(void) { return micro_dsp::VERSION; }
+const char *micro_dsp_version(void) { return MICRO_DSP_VERSION; }
