@@ -15,12 +15,13 @@ The docs use these terms:
 - **packed biquad**: a biquad in the bytes a DSP's coefficient memory holds, made by `pack_biquad()`.
 - **exported biquad**: a biquad output by a manufacturer's tuning software.
 
-The library designs biquads that match the output of the manufacturer's tuning software for two TI DAC families. For the
+The library designs biquads that match the output of the manufacturer's tuning software for two TI DAC families and
+can also design biquads according to industry standard filter formulas (RBJ cookbook). For the
 TAS58xx (TAS5805M, TAS5825M), using 61 biquads exported from the manufacturer's tuning software, the packed biquads
 are within 1 LSB of the exported biquad values, and the response of each biquad is within 0.1 dB of the exported
 biquad's response or closer to the exact filter formula result ([Fixed point](docs/FILTERS.md#fixed-point)). For the
 TAS57xx (TAS5754M, TAS5756M), the packed biquads match the biquads exported from the manufacturer's tuning software for
-the TAS5754M byte for byte. The library can also design biquads according to industry standard filter formulas.
+the TAS5754M byte for byte.
 
 Where to read more:
 
