@@ -322,8 +322,12 @@ const DesignResult align = design_biquad(96000.0, STANDARD_PROFILE, FilterType::
 
 ## Adding micro-dsp to a build
 
-- ESP-IDF: add it as a component (`idf_component.yml`, `CMakeLists.txt`); it is tested with ESP-IDF 6.1 and needs 6.1
-  or later.
+- ESP-IDF: add it from the ESP Component Registry
+  ([micro-dsp/micro-dsp](https://components.espressif.com/components/micro-dsp/micro-dsp)) with
+  `idf.py add-dependency "micro-dsp/micro-dsp^0.3.0"`, which adds it to the project's `idf_component.yml`, or copy it
+  into the project's `components/` folder; it is tested with ESP-IDF 6.1 and needs 6.1 or later.
+- ESPHome (ESP-IDF framework): in the external component's `__init__.py`, call
+  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.3.0")` from `esphome.components.esp32`.
 - PlatformIO, any framework including Arduino: add it to `lib_deps` (`library.json`); it builds with C++20, and the code
   that includes it needs C++20 too (`build_unflags = -std=gnu++17`, `build_flags = -std=gnu++20`).
 - Other builds: compile `src/micro_dsp.cpp` and `src/micro_dsp_response.cpp` with `include/` on the include path
