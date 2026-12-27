@@ -1,6 +1,6 @@
 # API map
 
-This document draws the public interface of micro-dsp 0.3.0: what each function takes, what it gives, and how the
+This document draws the public interface of micro-dsp 0.4.0: what each function takes, what it gives, and how the
 functions connect. The first three diagrams show the whole interface, and each section after them opens one part.
 Every function is described in full in [API.md](API.md). What changed since 0.1.0 is in [CHANGE_LOG.md](CHANGE_LOG.md).
 
@@ -256,7 +256,7 @@ flowchart LR
   f1b --> o2["equalizer formula:<br/>RBJ, Zolzer or Orfanidis"]
   eqb --> f2["bandwidth_to_q"]
   f2 --> o7["a Q from a bandwidth in Hz:<br/>f / bandwidth, or prewarped"]
-  band["NOTCH, BAND_PASS,<br/>PHASE_SHIFT_2"] --> f3["band_formula"]
+  band["NOTCH, BAND_PASS,<br/>ALL_PASS_2"] --> f3["band_formula"]
   f3 --> o3["RBJ or Mitra<br/>formulas"]
 ```
 
@@ -273,7 +273,7 @@ flowchart LR
 
 The table lists the three built-in profiles and the choice each one makes for the filters that differ between DACs:
 
-| Profile | Equalizer by Q | Equalizer by bandwidth | Bandwidth to Q | Notch, band pass, phase shift | Bass and treble shelf |
+| Profile | Equalizer by Q | Equalizer by bandwidth | Bandwidth to Q | Notch, band pass, all pass | Bass and treble shelf |
 |---|---|---|---|---|---|
 | `STANDARD_PROFILE` | RBJ | RBJ | f / bandwidth | RBJ | half gain point |
 | `TI_TAS58XX_PROFILE` | Zolzer | Zolzer | f / bandwidth | Mitra | beyond 6 dB |
@@ -418,7 +418,7 @@ flowchart LR
   q --> uq["q, for a filter type<br/>that takes one"]
   oct --> bw["bandwidth_hz_from_octaves"]
   bw --> hz["bandwidth<br/>in Hz"]
-  hz --> ub["bandwidth_hz, for the equalizer<br/>by bandwidth, the notch,<br/>band pass and phase shift"]
+  hz --> ub["bandwidth_hz, for the equalizer<br/>by bandwidth, the notch,<br/>band pass and all pass"]
   dl["sample rate,<br/>delay in seconds,<br/>optional frequency"] --> apf["all_pass_frequency_from_delay"]
   apf --> ua["a frequency, for a<br/>1st order all pass"]
 ```

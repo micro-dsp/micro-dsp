@@ -34,8 +34,8 @@ inline constexpr Row TAS58XX_EQ[] = {
     {"band_pass", {13, 6.623, 15.4, 35.78, 27.01, 41.19}},
     {"band_pass_rbj", {5, 5, 10.1, 15.4, 17.72, 23.47}},
     {"all_pass_first_order", {5, 5, 5, 5, 5, 5}},
-    {"phase_shift", {5, 5, 5, 5.755, 5, 17.72}},
-    {"phase_shift_rbj", {5, 5, 5, 5.755, 5, 17.72}},
+    {"all_pass_second_order", {5, 5, 5, 5.755, 5, 17.72}},
+    {"all_pass_second_order_rbj", {5, 5, 5, 5.755, 5, 17.72}},
 };
 inline constexpr Row TAS57XX_EQ[] = {
     {"equalizer", {58.3, 83.18, 83.18, 168, 146, 294.8}},
@@ -57,8 +57,8 @@ inline constexpr Row TAS57XX_EQ[] = {
     {"band_pass", {44.38, 83.18, 83.18, 126.8, 146, 294.8}},
     {"band_pass_rbj", {50.86, 62.79, 54.56, 110.2, 168, 339.3}},
     {"all_pass_first_order", {5, 5, 5, 5, 5, 5}},
-    {"phase_shift", {5, 5, 5, 5.755, 5.755, 11.62}},
-    {"phase_shift_rbj", {5, 5, 5, 5.755, 5.755, 11.62}},
+    {"all_pass_second_order", {5, 5, 5, 5.755, 5.755, 11.62}},
+    {"all_pass_second_order_rbj", {5, 5, 5, 5.755, 5.755, 11.62}},
 };
 
 }  // namespace format_limits

@@ -67,8 +67,8 @@ static const Type TYPES[] = {
     {FilterFormula::FILTER_FORMULA_BAND_PASS, "band_pass", Parameter::Q},
     {FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ, "band_pass_rbj", Parameter::Q},
     {FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER, "all_pass_first_order", Parameter::NONE},
-    {FilterFormula::FILTER_FORMULA_PHASE_SHIFT, "phase_shift", Parameter::Q},
-    {FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ, "phase_shift_rbj", Parameter::Q},
+    {FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, "all_pass_second_order", Parameter::Q},
+    {FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ, "all_pass_second_order_rbj", Parameter::Q},
 };
 
 static Biquad design_ours(const Type &type, double fs, double f, double g, double q, double ripple) {

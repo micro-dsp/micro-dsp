@@ -38,7 +38,7 @@ def impossible(case):
     """The library's documented impossible inputs that occur in the grid."""
     profile, name, fs, f, q = case["profile"], case["filter"], case["fs"], case["frequency_hz"], case["q"]
     mitra = profile in ("TI_TAS58XX", "TI_TAS57XX")
-    if mitra and name in ("NOTCH", "BAND_PASS", "PHASE_SHIFT_2"):
+    if mitra and name in ("NOTCH", "BAND_PASS", "ALL_PASS_2"):
         bandwidth = f / q
         if bandwidth >= fs / 2:  # half bandwidth of 90 degrees or more
             return True

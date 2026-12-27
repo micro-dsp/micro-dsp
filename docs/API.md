@@ -64,7 +64,7 @@ The table describes the version macro:
 
 | Name | Value |
 |---|---|
-| `MICRO_DSP_VERSION` | a macro in `include/micro_dsp_version.h` (valid as C and C++) that holds the version as a string, for example `"0.3.0"`; it is the same as `version` in `idf_component.yml` |
+| `MICRO_DSP_VERSION` | a macro in `include/micro_dsp_version.h` (valid as C and C++) that holds the version as a string, for example `"0.4.0"`; it is the same as `version` in `idf_component.yml` |
 
 ## Types
 
@@ -104,8 +104,8 @@ and `TI_TAS57XX_PROFILE` in that order. The formulas and their sources are in [F
 | `BESSEL_LOW_PASS_2`, `BESSEL_HIGH_PASS_2` | gain in the pass band | | | the corner | RBJ cookbook LPF / HPF at `q_bessel`: Q = 1/sqrt(3) / 1/sqrt(3) / 0.58 |
 | `CHEBYSHEV_LOW_PASS_2`, `CHEBYSHEV_HIGH_PASS_2` | gain in the pass band | | yes | the ripple band edge | 2nd order Chebyshev type I on every profile ([the Chebyshev pass band](#the-chebyshev-pass-band)) |
 | `NOTCH`, `BAND_PASS` | | `bandwidth_hz` | | the centre | Q = f / BW on every profile; the profile's `band_formula`: RBJ / Mitra / Mitra |
-| `PHASE_SHIFT_1` | | | | the -90 degree point | 1st order all pass on every profile |
-| `PHASE_SHIFT_2` | | `bandwidth_hz` | | the -180 degree point | Q = f / BW on every profile; the profile's `band_formula`: RBJ / Mitra / Mitra |
+| `ALL_PASS_1` | | | | the -90 degree point | 1st order all pass on every profile |
+| `ALL_PASS_2` | | `bandwidth_hz` | | the -180 degree point | Q = f / BW on every profile; the profile's `band_formula`: RBJ / Mitra / Mitra |
 
 For a bandwidth in octaves, convert it with [bandwidth_hz_from_octaves](#bandwidth_hz_from_octaves) first.
 
@@ -113,7 +113,7 @@ The flat biquad and a gain are not filter types: they are the constant `FLAT_BIQ
 [design_gain_biquad](#design_gain_biquad).
 
 The values are numbered in the order of the table from 0 (`FILTER_TYPE_EQUALIZER_BY_Q` = 0,
-`FILTER_TYPE_PHASE_SHIFT_2` = 23). The order groups the filters by what they do: a new filter goes in its group, so
+`FILTER_TYPE_ALL_PASS_2` = 23). The order groups the filters by what they do: a new filter goes in its group, so
 while the version is 0.x the numbers can change. A value outside that range gives `ok` false.
 
 ### FilterSettings
@@ -141,7 +141,7 @@ The rules for the fields are as follows:
 
 - **`gain_db`** is the gain the filter applies: at the centre for an equalizer, on the shelf for a shelf, and in the
   pass band (the frequencies it lets through) for a low or high pass. It is not used by the notch, the band pass and
-  the phase shifts. It must be a finite number on every call, so the same
+  the all passes. It must be a finite number on every call, so the same
   settings can pass one gain for every filter.
 - **`q` and `bandwidth_hz`** are the two kinds of width. A filter uses one of them or neither. The one it uses must be a
   finite number above 0: 0, the default, means not given, and gives `ok` false. Giving both (both not 0) gives `ok`
@@ -158,7 +158,7 @@ struct DacProfile {  // micro_dsp::DacProfile, the same struct as C's micro_dsp_
   EqualizerFormula equalizer_by_q;          // RBJ, ZOLZER or ORFANIDIS, for EQUALIZER_BY_Q
   EqualizerFormula equalizer_by_bandwidth;  // RBJ, ZOLZER or ORFANIDIS, for EQUALIZER_BY_BANDWIDTH
   BandwidthToQ bandwidth_to_q;              // F_OVER_BW or PREWARPED, for EQUALIZER_BY_BANDWIDTH
-  BandFormula band_formula;                 // RBJ or MITRA, for NOTCH, BAND_PASS, PHASE_SHIFT_2
+  BandFormula band_formula;                 // RBJ or MITRA, for NOTCH, BAND_PASS, ALL_PASS_2
   ShelfRule shelf_rule;                     // HALF_GAIN, BEYOND_6DB or FROM_6DB, for BASS_SHELF, TREBLE_SHELF
   double q_butterworth;
   double q_bessel;
@@ -191,7 +191,7 @@ enum class ShelfRule : uint8_t {
 ```
 
 `bandwidth_to_q` sets how an equalizer's bandwidth becomes a Q, because the TAS57xx measures it on the prewarped axis.
-The notch, band pass and phase shift always use Q = f / BW: that is the Mitra formulas' own definition, and the
+The notch, band pass and all pass always use Q = f / BW: that is the Mitra formulas' own definition, and the
 TAS57xx exports match it.
 
 A profile is plain constant data, held in flash: 40 bytes on the ESP32 and on a 64-bit host. A caller
@@ -324,7 +324,7 @@ profile and the filter type, then the frequency and the [FilterSettings](#filter
 
 The profile turns the filter type and settings into one formula and a Q, which the library then designs. Where the
 filter type takes `bandwidth_hz`, the Q comes from it: by the profile's `bandwidth_to_q` for `EQUALIZER_BY_BANDWIDTH`,
-and Q = f / BW for the notch, band pass and phase shift.
+and Q = f / BW for the notch, band pass and all pass.
 
 ```cpp
 // The same equalizer for two DACs: each gets the biquad of the manufacturer's tuning software for that DAC
@@ -353,7 +353,7 @@ if (!hp.ok) {
 - both `q` and `bandwidth_hz` given, whatever the filter type;
 - the width the filter type uses not given, or not a finite positive number;
 - a bandwidth whose Q is impossible: with `PREWARPED`, a bandwidth at or above sample_rate / 2;
-- a band wider than everything up to Nyquist. For the notch, band pass, phase shift and the Orfanidis equalizer, that is
+- a band wider than everything up to Nyquist. For the notch, band pass, all pass and the Orfanidis equalizer, that is
   a half bandwidth w0 / 2Q of 90 degrees or more. For `PEAKING_EQ_ANALOG_MATCHED`, it is a half bandwidth of its analog
   band edges, `dw / 2`, of 90 degrees or more;
 - for the Mitra band pass, a band that reaches below 0 Hz or above sample_rate / 2, which is always so below Q 0.5.
@@ -409,13 +409,13 @@ The two DACs differ in their equalizer by Q, not in their equalizer by bandwidth
 bandwidth. On the TAS58xx the equalizer by Q is the Zolzer equalizer too, so `b` is the same biquad as
 `EQUALIZER_BY_Q` with Q 5. On the TAS57xx the equalizer by Q is the Orfanidis equalizer.
 
-#### The notch, band pass and phase shift
+#### The notch, band pass and all pass
 
-The notch, band pass and 2nd order phase shift take a bandwidth in Hz, and the Q is f / BW on every profile. The
+The notch, band pass and 2nd order all pass take a bandwidth in Hz, and the Q is f / BW on every profile. The
 profile's `band_formula` picks the formula: RBJ for `STANDARD_PROFILE`, Mitra for both TI profiles.
 
 ```cpp
-// A notch at 1 kHz, 200 Hz wide (Q = 5), on the TAS58xx; the band pass and phase shift are called the same way
+// A notch at 1 kHz, 200 Hz wide (Q = 5), on the TAS58xx; the band pass and all pass are called the same way
 const DesignResult n =
     design_biquad(96000.0, TI_TAS58XX_PROFILE, FilterType::FILTER_TYPE_NOTCH, 1000.0, {.bandwidth_hz = 200.0});
 ```
@@ -459,9 +459,9 @@ The table lists each helper and what its result is for:
 
 | Helper | For |
 |---|---|
-| `bandwidth_hz_from_octaves` | the `bandwidth_hz` of a filter set by octaves: `EQUALIZER_BY_BANDWIDTH`, the notch, band pass or phase shift |
+| `bandwidth_hz_from_octaves` | the `bandwidth_hz` of a filter set by octaves: `EQUALIZER_BY_BANDWIDTH`, the notch, band pass or all pass |
 | `q_from_octaves` | the `q` of a filter set by octaves as the RBJ cookbook relates them |
-| `all_pass_frequency_from_delay` | the frequency of `FILTER_TYPE_PHASE_SHIFT_1` for a delay at DC or at a crossover frequency |
+| `all_pass_frequency_from_delay` | the frequency of `FILTER_TYPE_ALL_PASS_1` for a delay at DC or at a crossover frequency |
 
 ### bandwidth_hz_from_octaves
 
@@ -497,7 +497,7 @@ as the band gets wider or its centre nears Nyquist; the relation's section has a
 double all_pass_frequency_from_delay(double sample_rate, double delay_seconds, double at_frequency = 0.0) noexcept;
 ```
 
-`all_pass_frequency_from_delay()` returns the frequency at which to design `FilterType::FILTER_TYPE_PHASE_SHIFT_1` so
+`all_pass_frequency_from_delay()` returns the frequency at which to design `FilterType::FILTER_TYPE_ALL_PASS_1` so
 that its phase is that of a delay of `delay_seconds`. It takes the sample rate, then the delay and the frequency the
 phase is matched at. With `at_frequency` 0 the phase is matched at DC. For a driver offset, pass the crossover frequency
 as `at_frequency` ([details](FILTERS.md#gain-and-delay)).

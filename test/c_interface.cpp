@@ -33,7 +33,7 @@ static const micro_dsp::DacProfile *const PROFILES[3] = {&micro_dsp::STANDARD_PR
 int main() {
   long compared = 0, different = 0;
   for (int profile = 0; profile < 3; profile++)
-    for (int type = 0; type <= static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_2); type++)
+    for (int type = 0; type <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); type++)
       for (const double fs : {32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0})
         for (double f = 20.0; f < 20000.0; f *= 1.31)
           for (int g = -24; g <= 24; g += 3)
@@ -77,7 +77,7 @@ int main() {
   const micro_dsp::BiquadFormat *formats[3] = {&micro_dsp::TI_TAS58XX_EQ_FORMAT, &micro_dsp::TI_TAS57XX_EQ_FORMAT,
                                                &micro_dsp::TI_TAS57XX_BASS_ENHANCER_FORMAT};
   for (int format = 0; format < 3; format++)
-    for (int type = 0; type <= static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_2); type++)
+    for (int type = 0; type <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); type++)
       for (double f = 20.0; f < 20000.0; f *= 1.9)
         for (int g = -24; g <= 24; g += 8)
           for (const double q : {0.3, 1.0, 5.0}) {
@@ -117,7 +117,7 @@ int main() {
   }
   {  // settings by pointer: NULL gives ok false, a field left out is 0, and the flat biquad is one object
     const micro_dsp_design_result none =
-        micro_dsp_design_biquad(48000.0, nullptr, MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_1, 1000.0, nullptr);
+        micro_dsp_design_biquad(48000.0, nullptr, MICRO_DSP_FILTER_TYPE_ALL_PASS_1, 1000.0, nullptr);
     check(!none.ok && none.biquad.b0 == 1.0 && none.biquad.a1 == 0.0);
     check(!c_chebyshev_left_out().ok);  // C leaves ripple_db 0, which a Chebyshev filter refuses
     const micro_dsp_biquad flat = c_flat_design();

@@ -56,10 +56,10 @@ FORMULAS = {  # FilterFormula (no prefix) -> its recipe, as include/micro_dsp.h 
     "TREBLE_SHELF": profiles.shelf(True, "beyond_6db"),
     "LOW_PASS_FIRST_ORDER": lambda fs, f, g, q, ripple: r.first_order_lpf(fs, f, g),
     "HIGH_PASS_FIRST_ORDER": lambda fs, f, g, q, ripple: r.first_order_hpf(fs, f, g),
-    "PHASE_SHIFT": _bandwidth("mitra_allpass"),
+    "ALL_PASS_SECOND_ORDER": _bandwidth("mitra_allpass"),
     "PEAKING_3DB_FROM_PEAK": lambda fs, f, g, q, ripple: r.orfanidis_peak(fs, f, q, g),
     "NOTCH_RBJ": lambda fs, f, g, q, ripple: r.rbj_notch(fs, f, q),
-    "PHASE_SHIFT_RBJ": lambda fs, f, g, q, ripple: r.rbj_allpass(fs, f, q),
+    "ALL_PASS_SECOND_ORDER_RBJ": lambda fs, f, g, q, ripple: r.rbj_allpass(fs, f, q),
     "BAND_PASS_RBJ": lambda fs, f, g, q, ripple: r.rbj_bpf_peak_0db(fs, f, q),
     "ALL_PASS_FIRST_ORDER": lambda fs, f, g, q, ripple: r.first_order_allpass(fs, f),
 }
@@ -78,7 +78,7 @@ def impossible(case):
     """The documented impossible inputs (docs/FILTERS.md) that occur in the grid: a bandwidth formula's
     half bandwidth of 90 degrees or more, and the centred band pass reaching 0 Hz or Nyquist."""
     name, fs, f, q = case["formula"], case["fs"], case["frequency_hz"], case["q"]
-    if name in ("NOTCH", "BAND_PASS", "PHASE_SHIFT", "PEAKING_3DB_FROM_PEAK"):
+    if name in ("NOTCH", "BAND_PASS", "ALL_PASS_SECOND_ORDER", "PEAKING_3DB_FROM_PEAK"):
         bandwidth = f / q
         if bandwidth >= fs / 2:
             return True

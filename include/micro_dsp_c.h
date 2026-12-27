@@ -57,8 +57,8 @@ typedef enum {
   MICRO_DSP_FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2,
   MICRO_DSP_FILTER_TYPE_NOTCH,
   MICRO_DSP_FILTER_TYPE_BAND_PASS,
-  MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_1,
-  MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_2,
+  MICRO_DSP_FILTER_TYPE_ALL_PASS_1,
+  MICRO_DSP_FILTER_TYPE_ALL_PASS_2,
 } micro_dsp_filter_type;
 
 /// A DAC profile (micro_dsp::DacProfile); defined in C++, C reaches them through these handles
@@ -74,7 +74,7 @@ extern const micro_dsp_dac_profile *const micro_dsp_ti_tas57xx_profile;
 // NOLINTNEXTLINE(readability-identifier-naming): the C name
 extern const micro_dsp_biquad micro_dsp_flat_biquad;
 
-/// MICRO_DSP_VERSION, for example "0.3.0"
+/// MICRO_DSP_VERSION, for example "0.4.0"
 const char *micro_dsp_version(void);
 
 /// micro_dsp::design_biquad(); dac NULL means micro_dsp_standard_profile, settings NULL gives ok false

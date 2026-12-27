@@ -30,16 +30,16 @@ static Width width_of(FilterType t) {
     case FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH:
     case FilterType::FILTER_TYPE_NOTCH:
     case FilterType::FILTER_TYPE_BAND_PASS:
-    case FilterType::FILTER_TYPE_PHASE_SHIFT_2:
+    case FilterType::FILTER_TYPE_ALL_PASS_2:
       return Width::BANDWIDTH;
     default:
       return Width::NONE;
   }
 }
 
-static bool uses_gain(FilterType t) {  // the notch, band pass and phase shifts have no gain; it is checked all the same
+static bool uses_gain(FilterType t) {  // the notch, band pass and all passes have no gain; it is checked all the same
   return t != FilterType::FILTER_TYPE_NOTCH && t != FilterType::FILTER_TYPE_BAND_PASS &&
-         t != FilterType::FILTER_TYPE_PHASE_SHIFT_1 && t != FilterType::FILTER_TYPE_PHASE_SHIFT_2;
+         t != FilterType::FILTER_TYPE_ALL_PASS_1 && t != FilterType::FILTER_TYPE_ALL_PASS_2;
 }
 
 static bool is_chebyshev(FilterType t) {
@@ -67,7 +67,7 @@ int main() {
   constexpr double FS = 48000.0, F = 1000.0;
   long checks = 0;
   for (int p = 0; p < 3; p++)
-    for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_2); t++) {
+    for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); t++) {
       const DacProfile &dac = *profiles[p];
       const FilterType type = static_cast<FilterType>(t);
       const Width width = width_of(type);
@@ -142,7 +142,7 @@ int main() {
           expect(r.ok && !same(r.biquad, base.biquad), "a Chebyshev ripple above 0", p, t);
       }
 
-      // the gain of a filter type that has none changes nothing (the notch, the band pass, the phase shifts)
+      // the gain of a filter type that has none changes nothing (the notch, the band pass, the all passes)
       if (!uses_gain(type)) {
         FilterSettings s = good;
         s.gain_db = -12.0;

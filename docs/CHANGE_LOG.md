@@ -4,6 +4,16 @@ This document lists what changed in each release of micro-dsp that needs a chang
 added. The newest release is first. The release's own documents ([API.md](API.md), [API_MAP.md](API_MAP.md)) describe
 the interface as it is and do not mention earlier names.
 
+## 0.4.0 (from 0.3.0)
+
+The two all pass filter types are named all pass, the common term; their designs and enumeration values are unchanged:
+
+| 0.3.0 | 0.4.0 |
+|---|---|
+| `FILTER_TYPE_PHASE_SHIFT_1`, `MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_1` | `FILTER_TYPE_ALL_PASS_1`, `MICRO_DSP_FILTER_TYPE_ALL_PASS_1` |
+| `FILTER_TYPE_PHASE_SHIFT_2`, `MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_2` | `FILTER_TYPE_ALL_PASS_2`, `MICRO_DSP_FILTER_TYPE_ALL_PASS_2` |
+| `MICRO_DSP_WITH_PHASE_SHIFT_1`, `MICRO_DSP_WITH_PHASE_SHIFT_2` | `MICRO_DSP_WITH_ALL_PASS_1`, `MICRO_DSP_WITH_ALL_PASS_2` |
+
 ## 0.3.0 (from 0.1.0)
 
 0.1.0 was the first release, and this entry is everything that changed since it. The tables give the 0.1.0 name or

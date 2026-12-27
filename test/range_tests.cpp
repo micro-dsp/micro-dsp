@@ -115,8 +115,8 @@ static const TypeInfo TYPES[] = {
     {FilterFormula::FILTER_FORMULA_BAND_PASS, "band_pass", Uses::Q},
     {FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ, "band_pass_rbj", Uses::Q},
     {FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER, "all_pass_first_order", Uses::NONE},
-    {FilterFormula::FILTER_FORMULA_PHASE_SHIFT, "phase_shift", Uses::Q},
-    {FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ, "phase_shift_rbj", Uses::Q},
+    {FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, "all_pass_second_order", Uses::Q},
+    {FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ, "all_pass_second_order_rbj", Uses::Q},
 };
 
 // The defining property of each type; returns the error in dB (or degrees for the all passes' phase)
@@ -169,8 +169,8 @@ static double property_error(FilterFormula t, const Biquad &b, double w0, double
         return 999.0;
       return std::fabs(db(b, std::acos(c)));
     }
-    case FilterFormula::FILTER_FORMULA_PHASE_SHIFT:
-    case FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ:
+    case FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER:
+    case FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ:
     case FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER: {
       double e = 0.0;  // |H| = 1 everywhere, and the phase at f0: -180 degrees (2nd order), -90 (1st order)
       for (double x = 1e-3; x < PI; x *= 1.7)
@@ -220,9 +220,10 @@ static const TableRow TABLE_ROWS[] = {
     {"<code>NOTCH_RBJ</code>", {"notch_rbj"}},
     {"<code>BAND_PASS</code>", {"band_pass"}},
     {"<code>BAND_PASS_RBJ</code>", {"band_pass_rbj"}},
-    {"<code>LOW_PASS_FIRST_ORDER</code><br><code>HIGH_PASS_FIRST_ORDER</code><br><code>PHASE_SHIFT</code><br>"
-     "<code>PHASE_SHIFT_RBJ</code><br><code>ALL_PASS_FIRST_ORDER</code>",
-     {"low_pass_first_order", "high_pass_first_order", "phase_shift", "phase_shift_rbj", "all_pass_first_order"}},
+    {"<code>LOW_PASS_FIRST_ORDER</code><br><code>HIGH_PASS_FIRST_ORDER</code><br><code>ALL_PASS_SECOND_ORDER</code><br>"
+     "<code>ALL_PASS_SECOND_ORDER_RBJ</code><br><code>ALL_PASS_FIRST_ORDER</code>",
+     {"low_pass_first_order", "high_pass_first_order", "all_pass_second_order", "all_pass_second_order_rbj",
+      "all_pass_first_order"}},
 };
 
 // The table's cells: the highest frequency not within 0.1 dB, or 5 Hz (the lowest step) when every step passed
@@ -491,7 +492,7 @@ int main(int argc, char **argv) {
     // a band wider than everything up to Nyquist is an impossible input (the flat biquad): not a case
     const bool tan_type = type.type == FilterFormula::FILTER_FORMULA_NOTCH ||
                           type.type == FilterFormula::FILTER_FORMULA_BAND_PASS ||
-                          type.type == FilterFormula::FILTER_FORMULA_PHASE_SHIFT ||
+                          type.type == FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER ||
                           type.type == FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK;
     if (tan_type && !(w0 / (2.0 * q) < PI / 2.0))
       return;

@@ -75,8 +75,8 @@ enum class FilterType : uint8_t {
   FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2,       // gain, ripple_db: 2nd order Chebyshev type I
   FILTER_TYPE_NOTCH,                       // bandwidth_hz: Q = frequency / bandwidth_hz
   FILTER_TYPE_BAND_PASS,                   // bandwidth_hz: Q = frequency / bandwidth_hz
-  FILTER_TYPE_PHASE_SHIFT_1,               // 1st order all pass, -90 degrees at the frequency
-  FILTER_TYPE_PHASE_SHIFT_2,               // bandwidth_hz: 2nd order all pass, -180 degrees at the frequency
+  FILTER_TYPE_ALL_PASS_1,                  // 1st order all pass, -90 degrees at the frequency
+  FILTER_TYPE_ALL_PASS_2,                  // bandwidth_hz: 2nd order all pass, -180 degrees at the frequency
 };
 
 /// A filter's values other than its frequency (include/micro_dsp_biquad.h); see docs/API.md#filtersettings
@@ -95,7 +95,7 @@ enum class BandwidthToQ : uint8_t {
   BANDWIDTH_TO_Q_PREWARPED,  // the bandwidth measured on the prewarped frequency axis
 };
 
-/// Which formulas a DAC uses for the notch, band pass and 2nd order phase shift
+/// Which formulas a DAC uses for the notch, band pass and 2nd order all pass
 enum class BandFormula : uint8_t {
   BAND_FORMULA_RBJ,    // RBJ cookbook notch, BPF and APF
   BAND_FORMULA_MITRA,  // Mitra: bandwidth f / Q, the band pass centred between its band edges
@@ -118,7 +118,7 @@ struct micro_dsp_dac_profile {
   micro_dsp::EqualizerFormula equalizer_by_q;          // FilterType's EQUALIZER_BY_Q
   micro_dsp::EqualizerFormula equalizer_by_bandwidth;  // FilterType's EQUALIZER_BY_BANDWIDTH
   micro_dsp::BandwidthToQ bandwidth_to_q;              // FilterType's EQUALIZER_BY_BANDWIDTH
-  micro_dsp::BandFormula band_formula;                 // FilterType's NOTCH, BAND_PASS, PHASE_SHIFT_2
+  micro_dsp::BandFormula band_formula;                 // FilterType's NOTCH, BAND_PASS, ALL_PASS_2
   micro_dsp::ShelfRule shelf_rule;                     // FilterType's BASS_SHELF, TREBLE_SHELF
   double q_butterworth;
   double q_bessel;

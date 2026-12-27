@@ -137,8 +137,8 @@ false for every filter type.
 | `BESSEL_LOW_PASS_2`, `BESSEL_HIGH_PASS_2` | yes, pass band level | none | 2nd order at the profile's Bessel Q, 1/sqrt(3) (-4.77 dB at the frequency: it is the phase matched pole frequency, not the -3 dB point) |
 | `CHEBYSHEV_LOW_PASS_2`, `CHEBYSHEV_HIGH_PASS_2` | yes, pass band level | none (`ripple_db` instead, default 0.5 dB) | Orfanidis 2nd order Chebyshev type I; the frequency is the ripple band edge |
 | `NOTCH`, `BAND_PASS` | no | `bandwidth_hz` | the profile picks the formula: Mitra (Q = frequency / bandwidth_hz, the band pass centred) or RBJ cookbook (0 dB peak BPF, not centred) |
-| `PHASE_SHIFT_1` | no | none | Mitra 1st order all pass, -90 degrees at the frequency |
-| `PHASE_SHIFT_2` | no | `bandwidth_hz` | 2nd order all pass, -180 degrees at the frequency; Mitra or RBJ cookbook APF as the profile picks |
+| `ALL_PASS_1` | no | none | Mitra 1st order all pass, -90 degrees at the frequency |
+| `ALL_PASS_2` | no | `bandwidth_hz` | 2nd order all pass, -180 degrees at the frequency; Mitra or RBJ cookbook APF as the profile picks |
 
 The flat biquad and a gain are not filter types: `FLAT_BIQUAD` is the flat biquad as a constant, and
 `design_gain_biquad()` designs a biquad that only scales ([Crossover and alignment helpers](#crossover-and-alignment-helpers)).
@@ -156,7 +156,7 @@ impossible inputs are:
 - a rate, a Chebyshev ripple, or the Q or bandwidth the filter type takes, that is not above 0;
 - both `q` and `bandwidth_hz` given;
 - a frequency that is not between 0 and Nyquist;
-- a band wider than everything up to Nyquist. For the notch, band pass, phase shift and the Orfanidis equalizer, that is
+- a band wider than everything up to Nyquist. For the notch, band pass, all pass and the Orfanidis equalizer, that is
   a half bandwidth w0 / 2Q of 90 degrees or more. For the analog matched peaking, it is a half bandwidth of its analog
   band edges of 90 degrees or more;
 - a centred band pass that reaches below 0 Hz or above Nyquist.
@@ -307,7 +307,7 @@ only when called.
   polarity). Use it for a driver's level trim and polarity, and write it into one of the biquads of that driver's
   channel on the DSP.
 - `all_pass_frequency_from_delay(sample_rate, delay_seconds, at_frequency = 0)` returns the frequency at which to design
-  `FILTER_TYPE_PHASE_SHIFT_1` so that it gives the delay asked for at DC, or the phase of that delay at
+  `FILTER_TYPE_ALL_PASS_1` so that it gives the delay asked for at DC, or the phase of that delay at
   `at_frequency` (for example a crossover frequency), for a driver's time alignment; it returns 0 for an impossible
   input. The all pass is not a true delay: it matches the delay at the one frequency chosen.
 
@@ -317,17 +317,17 @@ An example:
 // A tweeter 36 mm in front of the woofer, crossed over at 2.5 kHz on a 96 kHz DSP
 // The delay is the distance over the speed of sound: 0.036 m / 343 m/s, about 105 us
 const double fc = all_pass_frequency_from_delay(96000.0, 0.036 / 343.0, 2500.0);
-const DesignResult align = design_biquad(96000.0, STANDARD_PROFILE, FilterType::FILTER_TYPE_PHASE_SHIFT_1, fc, {});
+const DesignResult align = design_biquad(96000.0, STANDARD_PROFILE, FilterType::FILTER_TYPE_ALL_PASS_1, fc, {});
 ```
 
 ## Adding micro-dsp to a build
 
 - ESP-IDF: add it from the ESP Component Registry
   ([micro-dsp/micro-dsp](https://components.espressif.com/components/micro-dsp/micro-dsp)) with
-  `idf.py add-dependency "micro-dsp/micro-dsp^0.3.0"`, which adds it to the project's `idf_component.yml`, or copy it
+  `idf.py add-dependency "micro-dsp/micro-dsp^0.4.0"`, which adds it to the project's `idf_component.yml`, or copy it
   into the project's `components/` folder; it is tested with ESP-IDF 6.1 and needs 6.1 or later.
 - ESPHome (ESP-IDF framework): in the external component's `__init__.py`, call
-  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.3.0")` from `esphome.components.esp32`.
+  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.4.0")` from `esphome.components.esp32`.
 - PlatformIO, any framework including Arduino: add it to `lib_deps` (`library.json`); it builds with C++20, and the code
   that includes it needs C++20 too (`build_unflags = -std=gnu++17`, `build_flags = -std=gnu++20`).
 - Other builds: compile `src/micro_dsp.cpp` and `src/micro_dsp_response.cpp` with `include/` on the include path

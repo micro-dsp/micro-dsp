@@ -20,7 +20,7 @@ double precision arithmetic where the gain is significant and the effect on memo
   [Q of the three peak filters](#q-of-the-three-peak-filters), [bass and treble shelf](#bass-and-treble-shelf),
   [low and high shelf](#low-and-high-shelf), [1st order filters](#1st-order-filters),
   [low and high pass](#low-and-high-pass), [Chebyshev low and high pass](#chebyshev-low-and-high-pass),
-  [notch, band pass and phase shift](#notch-band-pass-and-phase-shift),
+  [notch, band pass and all pass](#notch-band-pass-and-all-pass),
   [RBJ notch, all pass and band pass](#rbj-notch-all-pass-and-band-pass), [impossible inputs](#impossible-inputs)
 - Transforms and helpers: [Linkwitz transform](#linkwitz-transform), [gain and delay](#gain-and-delay),
   [Q from octaves](#q-from-octaves)
@@ -102,8 +102,8 @@ convention, the most common one is used. The table lists, for each filter type, 
 | Butterworth, Linkwitz-Riley | Q = 1/sqrt(2) and 0.5 respectively |
 | Bessel | Q = 1/sqrt(3) with the frequency at the pole frequency, so low and high pass are phase matched; the level there is -4.77 dB (Butterworth -3.01 dB, Linkwitz-Riley -6.02 dB) |
 | Chebyshev | the frequency at the ripple band edge |
-| Notch, band pass, 2nd order phase shift | RBJ notch, band pass (0 dB peak) and all pass, Q from the -3 dB points |
-| 1st order phase shift | the frequency at -90 degrees |
+| Notch, band pass, 2nd order all pass | RBJ notch, band pass (0 dB peak) and all pass, Q from the -3 dB points |
+| 1st order all pass | the frequency at -90 degrees |
 
 `bandwidth_hz_from_octaves()` converts a bandwidth in octaves to Hz by the analog relation most hardware equalizers
 use. `q_from_octaves()` gives the cookbook's digital relation.
@@ -350,7 +350,7 @@ b1 = +/-2 b0 and b2 = b0; the gain scales b0, b1, b2. T = tan(w0 / 2) is given a
 frequency is the ripple band edge, not the -3 dB point. A ripple that is not above 0 is impossible: `ok` false with
 the flat biquad ([the levels](API.md#the-chebyshev-pass-band)).
 
-## Notch, band pass and phase shift
+## Notch, band pass and all pass
 
 From Mitra, section 4.5 "Simple Digital Filters":
 
@@ -364,7 +364,7 @@ b = cos((w2 + w1) / 2) / cos((w2 - w1) / 2) = cos(w0) / cos(pi BW / Fs), the low
 Constantinides, "Spectral transformations for digital filters", Proc. IEE, vol. 117, 1970, pp. 1585-1590. The identity
 1 / cos(x) = sqrt(1 + tan(x)^2) reuses t instead of calculating a cos.
 
-The phase shift is the 2nd order all pass the notch is built from (Mitra section 4.6, "Allpass Transfer Function"):
+The 2nd order all pass is the one the notch is built from (Mitra section 4.6, "Allpass Transfer Function"):
 notch = (1 + A(z)) / 2, so
 
     A(z) = (k - b (1 + k) z^-1 + z^-2) / (1 - b (1 + k) z^-1 + k z^-2),  b = cos(w0)
@@ -391,7 +391,7 @@ Every design function returns `ok` false with the flat biquad, never a broken fi
 - the frequency is not above 0 and below Nyquist;
 - the gain or ripple is not a finite number, or, for the Chebyshev types, the ripple is not above 0;
 - for the types with a Q, the Q is not a finite positive number;
-- for the notch, band pass, phase shift and 3 dB peaking, the half bandwidth w0 / 2Q is 90 degrees or more, and for
+- for the notch, band pass, all pass and 3 dB peaking, the half bandwidth w0 / 2Q is 90 degrees or more, and for
   `FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED`, the half bandwidth dw / 2 of its analog band edges is 90 degrees or more;
 - for the centred band pass, the band reaches below 0 Hz or above Nyquist;
 - any of the five coefficients is not a finite number, for example from an absurd gain.
@@ -423,7 +423,7 @@ the response near Nyquist, where a Linkwitz transform is not used.
 
 `design_gain_biquad()` returns a biquad that only scales: b0 = 10^(gain / 20), negated for polarity, the rest 0.
 
-`all_pass_frequency_from_delay(Fs, T, fx)` returns the corner fc of the 1st order all pass, `FILTER_TYPE_PHASE_SHIFT_1`.
+`all_pass_frequency_from_delay(Fs, T, fx)` returns the corner fc of the 1st order all pass, `FILTER_TYPE_ALL_PASS_1`.
 The digital 1st order all pass has a flat level and the phase
 
     phase(f) = -2 atan(tan(pi f / Fs) / tan(pi fc / Fs))
@@ -759,8 +759,8 @@ Each row is one formula, named as `test/range_tests.cpp` prints it. [Conventions
 [ADDING_A_DAC.md](ADDING_A_DAC.md) the formula each `FilterType` uses on each profile. `EQUALIZER` is the Zolzer
 equalizer, `PEAKING` the RBJ peaking equalizer, `PEAKING_3DB_FROM_PEAK` the Orfanidis equalizer and
 `PEAKING_ANALOG_MATCHED` the peaking matched to its analog response. `LOW_PASS` and `HIGH_PASS` are the 2nd order low
-and high pass, the `FIRST_ORDER` rows the 1st order filters, and `NOTCH`, `BAND_PASS` and `PHASE_SHIFT` the Mitra
-formulas, with `_RBJ` the RBJ cookbook's.
+and high pass, the `FIRST_ORDER` rows the 1st order filters, and `NOTCH`, `BAND_PASS` and `ALL_PASS_SECOND_ORDER` the
+Mitra formulas, with `_RBJ` the RBJ cookbook's.
 
 <table>
 <tr><th rowspan="3">Type</th><th colspan="8" align="center" style="text-align:center">Lowest frequency (Hz) within 0.1 dB</th></tr>
@@ -781,7 +781,7 @@ formulas, with `_RBJ` the RBJ cookbook's.
 <tr><td><code>NOTCH_RBJ</code></td><td align="right">72</td><td align="right">146</td><td align="right">72</td><td align="right">146</td><td align="right">295</td><td align="right">295</td><td align="right">295</td><td align="right">295</td></tr>
 <tr><td><code>BAND_PASS</code></td><td align="right">36</td><td align="right">36</td><td align="right">27</td><td align="right">27</td><td align="right">83</td><td align="right">83</td><td align="right">41</td><td align="right">83</td></tr>
 <tr><td><code>BAND_PASS_RBJ</code></td><td align="right">10</td><td align="right">15</td><td align="right">10</td><td align="right">18</td><td align="right">41</td><td align="right">63</td><td align="right">41</td><td align="right">55</td></tr>
-<tr><td><code>LOW_PASS_FIRST_ORDER</code><br><code>HIGH_PASS_FIRST_ORDER</code><br><code>PHASE_SHIFT</code><br><code>PHASE_SHIFT_RBJ</code><br><code>ALL_PASS_FIRST_ORDER</code></td><td align="right">5</td><td align="right">6</td><td align="right">5</td><td align="right">5</td><td align="right">5</td><td align="right">5</td><td align="right">5</td><td align="right">5</td></tr>
+<tr><td><code>LOW_PASS_FIRST_ORDER</code><br><code>HIGH_PASS_FIRST_ORDER</code><br><code>ALL_PASS_SECOND_ORDER</code><br><code>ALL_PASS_SECOND_ORDER_RBJ</code><br><code>ALL_PASS_FIRST_ORDER</code></td><td align="right">5</td><td align="right">6</td><td align="right">5</td><td align="right">5</td><td align="right">5</td><td align="right">5</td><td align="right">5</td><td align="right">5</td></tr>
 </table>
 
 The bass and treble shelf types are set by gain alone, so their typical settings differ from all settings only in
@@ -805,7 +805,7 @@ in step with it (`test/range_tests.cpp --table`, with 100 random Q and ripples p
   ([Boosts on the TAS57xx](API.md#boosts-on-the-tas57xx)). The low pass
   types start from a b0 well below 1 and fit a boost of up to about 2 dB. Cuts fit up to 24 dB, except the low, high
   and treble shelves: the treble shelf fits a cut of 11.9 dB at 48 kHz. The notch and band pass types have no gain and
-  show 24.0; the last row shows the lowest of its types (the 1st order passes; the phase shift and all pass types have
+  show 24.0; the last row shows the lowest of its types (the 1st order passes; the all pass types have
   no gain). Settings whose numerator is scaled even at 0 dB are left out: in 1.23, 346 of 6,600 `PEAKING` settings
   at 44.1 kHz and 319 of 6,600 at 48 kHz, and 1 of 6,240 `HIGH_PASS_CHEBYSHEV` settings at 48 kHz.
 
@@ -828,7 +828,7 @@ in step with it (`test/range_tests.cpp --table`, with 100 random Q and ripples p
 <tr><td><code>NOTCH_RBJ</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td></tr>
 <tr><td><code>BAND_PASS</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td></tr>
 <tr><td><code>BAND_PASS_RBJ</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td></tr>
-<tr><td><code>LOW_PASS_FIRST_ORDER</code><br><code>HIGH_PASS_FIRST_ORDER</code><br><code>PHASE_SHIFT</code><br><code>PHASE_SHIFT_RBJ</code><br><code>ALL_PASS_FIRST_ORDER</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td></tr>
+<tr><td><code>LOW_PASS_FIRST_ORDER</code><br><code>HIGH_PASS_FIRST_ORDER</code><br><code>ALL_PASS_SECOND_ORDER</code><br><code>ALL_PASS_SECOND_ORDER_RBJ</code><br><code>ALL_PASS_FIRST_ORDER</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td></tr>
 </table>
 
 ## Accuracy
@@ -856,7 +856,7 @@ The checks against the exports of the manufacturer's tuning software are as foll
 
 - TAS5805M and TAS5825M, checked during development: the equalizer, peaking, low and high shelf, bass and treble shelf,
   low and high pass (Butterworth, Bessel at Q 1/sqrt(3), Linkwitz-Riley), 1st order low and high pass, notch, band
-  pass, phase shift and Chebyshev types (at 0.5 and 1 dB ripple), including an overflowing gain. The fixed point
+  pass, all pass and Chebyshev types (at 0.5 and 1 dB ripple), including an overflowing gain. The fixed point
   coefficients are within 3 LSB of the exported coefficients (the 3 LSB are in the exports that hold Chebyshev
   filters), and the response is within 0.1 dB of the exported biquad's
   or closer to the exact filter formula result. Other sample rates follow the same formulas.

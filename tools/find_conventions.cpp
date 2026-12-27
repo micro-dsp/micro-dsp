@@ -64,8 +64,8 @@ static const Type TYPES[] = {
     {FilterFormula::FILTER_FORMULA_NOTCH_RBJ, "NOTCH_RBJ", true, false},
     {FilterFormula::FILTER_FORMULA_BAND_PASS, "BAND_PASS", true, false},
     {FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ, "BAND_PASS_RBJ", true, false},
-    {FilterFormula::FILTER_FORMULA_PHASE_SHIFT, "PHASE_SHIFT", true, false},
-    {FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ, "PHASE_SHIFT_RBJ", true, false},
+    {FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, "ALL_PASS_SECOND_ORDER", true, false},
+    {FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ, "ALL_PASS_SECOND_ORDER_RBJ", true, false},
     {FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER, "ALL_PASS_FIRST_ORDER", false, false},
 };
 

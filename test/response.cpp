@@ -44,7 +44,7 @@ int main() {
   // of level
   long compared = 0;
   double worst = 0.0;
-  for (int type = 0; type <= static_cast<int>(FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ); type++)
+  for (int type = 0; type <= static_cast<int>(FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ); type++)
     for (const double fs : {32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0})
       for (double f0 = 20.0; f0 < std::fmin(20000.0, 0.49 * fs); f0 *= 1.7)
         for (const double g : {-12.0, 6.0})

@@ -51,8 +51,8 @@ static_assert(static_cast<int>(FilterType::FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2) ==
               MICRO_DSP_FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2);
 static_assert(static_cast<int>(FilterType::FILTER_TYPE_NOTCH) == MICRO_DSP_FILTER_TYPE_NOTCH);
 static_assert(static_cast<int>(FilterType::FILTER_TYPE_BAND_PASS) == MICRO_DSP_FILTER_TYPE_BAND_PASS);
-static_assert(static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_1) == MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_1);
-static_assert(static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_2) == MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_2);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_1) == MICRO_DSP_FILTER_TYPE_ALL_PASS_1);
+static_assert(static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2) == MICRO_DSP_FILTER_TYPE_ALL_PASS_2);
 static_assert(sizeof(micro_dsp::FilterSettings) == 4 * sizeof(double) &&
                   alignof(micro_dsp::FilterSettings) == alignof(double),
               "C and C++ filter settings differ");
@@ -89,7 +89,7 @@ constinit const micro_dsp_dac_profile *const micro_dsp_ti_tas57xx_profile = &mic
 micro_dsp_design_result micro_dsp_design_biquad(double sample_rate, const micro_dsp_dac_profile *dac,
                                                 micro_dsp_filter_type type, double frequency,
                                                 const micro_dsp_filter_settings *settings) {
-  if (settings == nullptr || !in_range(type, MICRO_DSP_FILTER_TYPE_PHASE_SHIFT_2))
+  if (settings == nullptr || !in_range(type, MICRO_DSP_FILTER_TYPE_ALL_PASS_2))
     return failed_c();
   const micro_dsp::DacProfile &profile = dac == nullptr ? micro_dsp::STANDARD_PROFILE : *dac;
   return to_c(micro_dsp::design_biquad(sample_rate, profile, static_cast<FilterType>(type), frequency, *settings));

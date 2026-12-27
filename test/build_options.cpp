@@ -60,10 +60,10 @@ static F formula_of(FilterType t, int p) {
       return mitra ? F::FILTER_FORMULA_NOTCH : F::FILTER_FORMULA_NOTCH_RBJ;
     case FilterType::FILTER_TYPE_BAND_PASS:
       return mitra ? F::FILTER_FORMULA_BAND_PASS : F::FILTER_FORMULA_BAND_PASS_RBJ;
-    case FilterType::FILTER_TYPE_PHASE_SHIFT_1:
+    case FilterType::FILTER_TYPE_ALL_PASS_1:
       return F::FILTER_FORMULA_ALL_PASS_FIRST_ORDER;
-    case FilterType::FILTER_TYPE_PHASE_SHIFT_2:
-      return mitra ? F::FILTER_FORMULA_PHASE_SHIFT : F::FILTER_FORMULA_PHASE_SHIFT_RBJ;
+    case FilterType::FILTER_TYPE_ALL_PASS_2:
+      return mitra ? F::FILTER_FORMULA_ALL_PASS_SECOND_ORDER : F::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ;
   }
   return F::FILTER_FORMULA_ALL_PASS;
 }
@@ -71,7 +71,7 @@ static F formula_of(FilterType t, int p) {
 // The width a filter type takes
 static micro_dsp::FilterSettings settings_of(FilterType t) {
   const bool by_bandwidth = t == FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH || t == FilterType::FILTER_TYPE_NOTCH ||
-                            t == FilterType::FILTER_TYPE_BAND_PASS || t == FilterType::FILTER_TYPE_PHASE_SHIFT_2;
+                            t == FilterType::FILTER_TYPE_BAND_PASS || t == FilterType::FILTER_TYPE_ALL_PASS_2;
   return by_bandwidth ? micro_dsp::FilterSettings{.gain_db = 6.0, .bandwidth_hz = 200.0}
                       : micro_dsp::FilterSettings{.gain_db = 6.0, .q = 1.0};
 }

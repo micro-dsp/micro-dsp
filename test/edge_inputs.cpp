@@ -112,7 +112,7 @@ int main() {
   const double ripples[] = {NaN, INF, 0.0, 1e-15, 1e-30, 1e300, -0.5, 0.5, 100.0};
   const double frequencies[] = {NaN, INF, 0.0, 5e-324, 1e-6, 1.0, 1000.0, 23999.0, 24000.0, 1e9};
   long designs = 0, refused = 0;
-  for (int t = 0; t <= static_cast<int>(FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ) + 2; t++)
+  for (int t = 0; t <= static_cast<int>(FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ) + 2; t++)
     for (const double f : frequencies)
       for (const double g : gains)
         for (const double q : qs)
@@ -123,7 +123,7 @@ int main() {
             expect(sound(d), "a design is ok and finite, or refused and flat");
           }
   for (const DacProfile *p : {&STANDARD_PROFILE, &TI_TAS58XX_PROFILE, &TI_TAS57XX_PROFILE})
-    for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_2) + 2; t++)
+    for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2) + 2; t++)
       for (const double g : gains)
         for (const double q : qs) {
           expect(sound(design_biquad(48000.0, *p, static_cast<FilterType>(t), 1000.0, {.gain_db = g, .q = q})),

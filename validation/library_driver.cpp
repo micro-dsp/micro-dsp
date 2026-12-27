@@ -43,8 +43,8 @@ static const struct {
     {"CHEBYSHEV_HIGH_PASS_2", FilterType::FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2, Width::NONE},
     {"NOTCH", FilterType::FILTER_TYPE_NOTCH, Width::BANDWIDTH},
     {"BAND_PASS", FilterType::FILTER_TYPE_BAND_PASS, Width::BANDWIDTH},
-    {"PHASE_SHIFT_1", FilterType::FILTER_TYPE_PHASE_SHIFT_1, Width::NONE},
-    {"PHASE_SHIFT_2", FilterType::FILTER_TYPE_PHASE_SHIFT_2, Width::BANDWIDTH},
+    {"ALL_PASS_1", FilterType::FILTER_TYPE_ALL_PASS_1, Width::NONE},
+    {"ALL_PASS_2", FilterType::FILTER_TYPE_ALL_PASS_2, Width::BANDWIDTH},
 };
 static constexpr int FILTER_COUNT = sizeof(FILTERS) / sizeof(FILTERS[0]);
 
@@ -67,9 +67,9 @@ static const char *const FORMULA_NAMES[] = {
     "ALL_PASS", "EQUALIZER", "PEAKING", "PEAKING_3DB_FROM_PEAK", "PEAKING_ANALOG_MATCHED", "BASS_SHELF",
     "TREBLE_SHELF", "LOW_SHELF", "HIGH_SHELF", "LOW_PASS_FIRST_ORDER", "HIGH_PASS_FIRST_ORDER", "LOW_PASS",
     "HIGH_PASS", "LOW_PASS_CHEBYSHEV", "HIGH_PASS_CHEBYSHEV", "NOTCH", "NOTCH_RBJ", "BAND_PASS", "BAND_PASS_RBJ",
-    "ALL_PASS_FIRST_ORDER", "PHASE_SHIFT", "PHASE_SHIFT_RBJ"};
+    "ALL_PASS_FIRST_ORDER", "ALL_PASS_SECOND_ORDER", "ALL_PASS_SECOND_ORDER_RBJ"};
 static constexpr int FORMULAS = sizeof(FORMULA_NAMES) / sizeof(FORMULA_NAMES[0]);
-static_assert(static_cast<int>(FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ) == FORMULAS - 1,
+static_assert(static_cast<int>(FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ) == FORMULAS - 1,
               "FORMULA_NAMES follows the FilterFormula order");
 
 // A list of values printed as a JSON array of arrays: open, one row at a time, close
@@ -207,7 +207,7 @@ int main() {
        {FilterFormula::FILTER_FORMULA_EQUALIZER, 3000.0, 9.0, 4.0}},
       {{FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK, 200.0, -12.0, 3.0},
        {FilterFormula::FILTER_FORMULA_HIGH_SHELF, 12000.0, 3.0, 0.5},
-       {FilterFormula::FILTER_FORMULA_PHASE_SHIFT, 500.0, 0.0, 1.0}},
+       {FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, 500.0, 0.0, 1.0}},
   };
   const int sizes[] = {1, 5, 3};
   for (double fs : RATES)

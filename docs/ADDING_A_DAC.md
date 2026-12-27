@@ -116,7 +116,7 @@ and those are the profile's fields. The table lists each field, the question it 
 | `equalizer_by_q` | Which formula gives the equalizer by Q of the manufacturer's tuning software? | `RBJ` (the RBJ cookbook peakingEQ) or `ZOLZER` (the Zolzer equalizer) or `ORFANIDIS` (the Orfanidis equalizer, 3 dB from the peak) |
 | `equalizer_by_bandwidth` | Which formula gives its equalizer by bandwidth in Hz? | `RBJ`, `ZOLZER` or `ORFANIDIS` |
 | `bandwidth_to_q` | How does its equalizer by bandwidth turn the bandwidth in Hz into a Q? | `F_OVER_BW` (Q = f / BW) or `PREWARPED` (Q = pi f / (Fs tan(pi BW / Fs)), [equalizer](FILTERS.md#equalizer)) |
-| `band_formula` | Which formulas give its notch, band pass and 2nd order phase shift? | `RBJ` or `MITRA` |
+| `band_formula` | Which formulas give its notch, band pass and 2nd order all pass? | `RBJ` or `MITRA` |
 | `shelf_rule` | Where does its bass and treble shelf (which has no Q) put the frequency? | `HALF_GAIN` or `BEYOND_6DB` or `FROM_6DB` ([details](FILTERS.md#bass-and-treble-shelf)) |
 | `q_butterworth`, `q_bessel`, `q_linkwitz_riley` | Which exact Q do its fixed alignments use? | for example 1/sqrt(2) or 0.707 |
 
@@ -158,16 +158,16 @@ source:
 | Low / High Pass, Chebyshev (2nd order) | `CHEBYSHEV_LOW_PASS_2`, `CHEBYSHEV_HIGH_PASS_2` | 2nd order Chebyshev low and high pass; `ripple_db` as given (positive) | exports |
 | Notch | `NOTCH` | Mitra notch, `bandwidth_hz`, Q = f / BW | exports |
 | Band Pass | `BAND_PASS` | Mitra band pass, `bandwidth_hz`, Q = f / BW | exports |
-| Phase Shift | `PHASE_SHIFT_2` | Mitra 2nd order all pass, `bandwidth_hz`, Q = f / BW | exports |
+| Phase Shift | `ALL_PASS_2` | Mitra 2nd order all pass, `bandwidth_hz`, Q = f / BW | exports |
 
 The second table lists each `FilterType` that has no filter of its own in the manufacturer's tuning software:
 
 | `FilterType` | Formula and width | Source |
 |---|---|---|
 | `PEAKING_EQ_ANALOG_MATCHED` | Orfanidis 1997 peak matched to the RBJ peak's analog response, `q` | the same on every profile ([FILTERS.md](FILTERS.md#peaking-matched-to-its-analog-response)) |
-| `PHASE_SHIFT_1` | 1st order all pass | reference implementation (its delay) |
+| `ALL_PASS_1` | 1st order all pass | reference implementation (its delay) |
 
-The reference implementation for `PHASE_SHIFT_1` is the crossover fork of the ESPHome tas58xx component
+The reference implementation for `ALL_PASS_1` is the crossover fork of the ESPHome tas58xx component
 (craigmillard86/esphome-tas58xx, branch `crossover`, commit `95d6170b89`, `allpass_delay()`).
 
 Limits: the gain is -24 to +24 dB, from the exports of the manufacturer's tuning software. The frequency is from 1 Hz
@@ -201,7 +201,7 @@ the width it takes, and its source:
 | Low / High Pass, Chebyshev (2nd order) | `CHEBYSHEV_LOW_PASS_2`, `CHEBYSHEV_HIGH_PASS_2` | 2nd order Chebyshev low and high pass; `ripple_db` as given (positive) | exports |
 | Notch (bandwidth in Hz) | `NOTCH` | Mitra notch, `bandwidth_hz`, Q = f / BW | exports |
 | Band Pass (bandwidth in Hz) | `BAND_PASS` | Mitra band pass, `bandwidth_hz`, Q = f / BW | exports |
-| Phase Shift (bandwidth in Hz; 2nd order) | `PHASE_SHIFT_2` | Mitra 2nd order all pass, `bandwidth_hz`, Q = f / BW | exports |
+| Phase Shift (bandwidth in Hz; 2nd order) | `ALL_PASS_2` | Mitra 2nd order all pass, `bandwidth_hz`, Q = f / BW | exports |
 
 The TAS57xx's two equalizers use different formulas, so `EQUALIZER_BY_Q` and `EQUALIZER_BY_BANDWIDTH` give different
 biquads on it ([the equalizers of the manufacturer's tuning software](API.md#the-equalizers-of-the-manufacturers-tuning-software)).
@@ -213,11 +213,11 @@ The second table lists each `FilterType` that has no filter of its own in the ma
 | `PEAKING_EQ` | RBJ peaking equalizer, `q` | `STANDARD_PROFILE` |
 | `PEAKING_EQ_ANALOG_MATCHED` | Orfanidis 1997 peak matched to the RBJ peak's analog response, `q` | the same on every profile ([FILTERS.md](FILTERS.md#peaking-matched-to-its-analog-response)) |
 | `LOW_SHELF`, `HIGH_SHELF` | RBJ low and high shelf, `q`: the shelf of the manufacturer's tuning software has no Q | `STANDARD_PROFILE` |
-| `PHASE_SHIFT_1` | 1st order all pass: the phase shift of the manufacturer's tuning software is 2nd order | reference implementation |
+| `ALL_PASS_1` | 1st order all pass: the "Phase Shift" of the manufacturer's tuning software is 2nd order | reference implementation |
 
 The reference implementation is the TAS57xx code of [airplay-esp32](https://github.com/rbouteiller/airplay-esp32)
 (branch `main`, `components/dac_tas57xx/tas57xx_cram.c`, git blob `f2d91188b5`). It gives the Variable Q low and high
-pass (the RBJ cookbook formula), the Linkwitz-Riley pair, and `PHASE_SHIFT_1` (`TAS57XX_BQ_PHASE_1`, the bilinear 1st
+pass (the RBJ cookbook formula), the Linkwitz-Riley pair, and `ALL_PASS_1` (`TAS57XX_BQ_PHASE_1`, the bilinear 1st
 order all pass).
 
 Limits, from airplay-esp32's TAS57xx code, which clamps to them: the gain is -15 to +12 dB. The frequency is from 1 Hz

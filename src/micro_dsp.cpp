@@ -142,7 +142,7 @@ static Biquad pass(bool high, double sin_w0, double cos_w0, double gain_db, doub
 }
 #endif
 
-// Mitra notch, centred band pass and all pass (phase shift); see docs/FILTERS.md#notch-band-pass-and-phase-shift
+// Mitra notch, centred band pass and all pass; see docs/FILTERS.md#notch-band-pass-and-all-pass
 #ifdef MICRO_DSP_HAS_BANDWIDTH_FILTER
 static Biquad bandwidth_filter(FilterFormula type, double t, double cos_w0) {
   const double inverse_1_plus_t = 1.0 / (1.0 + t);
@@ -150,7 +150,8 @@ static Biquad bandwidth_filter(FilterFormula type, double t, double cos_w0) {
   const double b1 = -2.0 * cos_w0 * inverse_1_plus_t;  // -b (1 + k), the same for the notch and the all pass
   if (type == FilterFormula::FILTER_FORMULA_NOTCH || type == FilterFormula::FILTER_FORMULA_NOTCH_RBJ)
     return {inverse_1_plus_t, b1, inverse_1_plus_t, b1, k};
-  if (type == FilterFormula::FILTER_FORMULA_PHASE_SHIFT || type == FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ)
+  if (type == FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER ||
+      type == FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ)
     return {k, b1, 1.0, b1, k};
   const double b0 = t * inverse_1_plus_t;
   if (type == FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ)
@@ -342,13 +343,13 @@ static Biquad design_standard(FilterFormula type, double sample_rate, double fre
 
   // w0, cos(w0) and sin(w0) are calculated here once rather than in each filter
   const double w0 = angular_frequency(sample_rate, frequency);
-  // the equalizer, notch, band pass, phase shift, 3 dB and analog-matched peaking need cos(w0) alone
+  // the equalizer, notch, band pass, all pass, 3 dB and analog-matched peaking need cos(w0) alone
   double sin_w0, cos_w0;
 #ifdef MICRO_DSP_HAS_SIN_W0
   internal::sin_cos(w0, sin_w0, cos_w0,
                     type != FilterFormula::FILTER_FORMULA_EQUALIZER && type != FilterFormula::FILTER_FORMULA_NOTCH &&
                         type != FilterFormula::FILTER_FORMULA_BAND_PASS &&
-                        type != FilterFormula::FILTER_FORMULA_PHASE_SHIFT &&
+                        type != FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER &&
                         type != FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK &&
                         type != FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED);
 #else
@@ -367,8 +368,8 @@ static Biquad design_standard(FilterFormula type, double sample_rate, double fre
 #ifdef MICRO_DSP_HAS_BAND_PASS
     case FilterFormula::FILTER_FORMULA_BAND_PASS:
 #endif
-#ifdef MICRO_DSP_HAS_PHASE_SHIFT
-    case FilterFormula::FILTER_FORMULA_PHASE_SHIFT:
+#ifdef MICRO_DSP_HAS_ALL_PASS_SECOND_ORDER
+    case FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER:
 #endif
 #ifdef MICRO_DSP_HAS_PEAKING_3DB_FROM_PEAK
     case FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK:
@@ -385,7 +386,7 @@ static Biquad design_standard(FilterFormula type, double sample_rate, double fre
       if (type == FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK)
         return peaking_3db_from_peak(tan_half_bandwidth(half_bandwidth), cos_w0, gain_db);
 #endif
-#if defined(MICRO_DSP_HAS_NOTCH) || defined(MICRO_DSP_HAS_BAND_PASS) || defined(MICRO_DSP_HAS_PHASE_SHIFT)
+#if defined(MICRO_DSP_HAS_NOTCH) || defined(MICRO_DSP_HAS_BAND_PASS) || defined(MICRO_DSP_HAS_ALL_PASS_SECOND_ORDER)
       return bandwidth_filter(type, tan_half_bandwidth(half_bandwidth), cos_w0);
 #else
         return impossible(ok);  // not reached
@@ -395,8 +396,8 @@ static Biquad design_standard(FilterFormula type, double sample_rate, double fre
 #ifdef MICRO_DSP_HAS_NOTCH_RBJ
     case FilterFormula::FILTER_FORMULA_NOTCH_RBJ:
 #endif
-#ifdef MICRO_DSP_HAS_PHASE_SHIFT_RBJ
-    case FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ:
+#ifdef MICRO_DSP_HAS_ALL_PASS_SECOND_ORDER_RBJ
+    case FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ:
 #endif
 #ifdef MICRO_DSP_HAS_BAND_PASS_RBJ
     case FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ:
@@ -573,7 +574,7 @@ static bool valid_profile(const DacProfile &dac) {
 DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType type, double frequency,
                            const FilterSettings &settings) noexcept {
   // a type out of range or not built, a profile with a value out of range, and both widths given
-  if (type > FilterType::FILTER_TYPE_PHASE_SHIFT_2 || !((MICRO_DSP_BUILT_TYPES >> static_cast<uint8_t>(type)) & 1u) ||
+  if (type > FilterType::FILTER_TYPE_ALL_PASS_2 || !((MICRO_DSP_BUILT_TYPES >> static_cast<uint8_t>(type)) & 1u) ||
       !valid_profile(dac) || (settings.q != 0.0 && settings.bandwidth_hz != 0.0))
     return failed_design();
   const bool mitra = dac.band_formula == BandFormula::BAND_FORMULA_MITRA;
@@ -651,12 +652,13 @@ DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType
       q = internal::q_from_bandwidth_hz(sample_rate, BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW, settings.bandwidth_hz,
                                         frequency);
       break;
-    case FilterType::FILTER_TYPE_PHASE_SHIFT_2:
-      formula = mitra ? FilterFormula::FILTER_FORMULA_PHASE_SHIFT : FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ;
+    case FilterType::FILTER_TYPE_ALL_PASS_2:
+      formula = mitra ? FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER
+                      : FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ;
       q = internal::q_from_bandwidth_hz(sample_rate, BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW, settings.bandwidth_hz,
                                         frequency);
       break;
-    case FilterType::FILTER_TYPE_PHASE_SHIFT_1:
+    case FilterType::FILTER_TYPE_ALL_PASS_1:
       formula = FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER;
       break;
     default:  // values out of range, already refused above

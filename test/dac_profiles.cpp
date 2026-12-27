@@ -65,26 +65,26 @@ static const Case FIXED[] = {
     {FilterType::FILTER_TYPE_BESSEL_HIGH_PASS_2, FilterFormula::FILTER_FORMULA_HIGH_PASS, 2},
     {FilterType::FILTER_TYPE_CHEBYSHEV_LOW_PASS_2, FilterFormula::FILTER_FORMULA_LOW_PASS_CHEBYSHEV, 0},
     {FilterType::FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2, FilterFormula::FILTER_FORMULA_HIGH_PASS_CHEBYSHEV, 0},
-    {FilterType::FILTER_TYPE_PHASE_SHIFT_1, FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER, 0},
+    {FilterType::FILTER_TYPE_ALL_PASS_1, FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER, 0},
 };
 
 // What each profile's choices give: the formula for each filter type that depends on the profile
 struct Expected {
   const DacProfile *dac;
-  FilterFormula equalizer_by_q, equalizer_by_bandwidth, notch, band_pass, phase_shift;
+  FilterFormula equalizer_by_q, equalizer_by_bandwidth, notch, band_pass, all_pass_second_order;
   bool prewarped;
 };
 
 static const Expected PROFILES[] = {
     {&micro_dsp::STANDARD_PROFILE, FilterFormula::FILTER_FORMULA_PEAKING, FilterFormula::FILTER_FORMULA_PEAKING,
      FilterFormula::FILTER_FORMULA_NOTCH_RBJ, FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ,
-     FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ, false},
+     FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ, false},
     {&micro_dsp::TI_TAS58XX_PROFILE, FilterFormula::FILTER_FORMULA_EQUALIZER, FilterFormula::FILTER_FORMULA_EQUALIZER,
      FilterFormula::FILTER_FORMULA_NOTCH, FilterFormula::FILTER_FORMULA_BAND_PASS,
-     FilterFormula::FILTER_FORMULA_PHASE_SHIFT, false},
+     FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, false},
     {&micro_dsp::TI_TAS57XX_PROFILE, FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK,
      FilterFormula::FILTER_FORMULA_EQUALIZER, FilterFormula::FILTER_FORMULA_NOTCH, FilterFormula::FILTER_FORMULA_BAND_PASS,
-     FilterFormula::FILTER_FORMULA_PHASE_SHIFT, true},
+     FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, true},
 };
 
 static double pi_tan_q(double bandwidth, double fs, double f) {  // reference for the prewarped Q
@@ -127,7 +127,7 @@ static void check_mappings() {
               FilterFormula formula;
             } chosen[] = {{FilterType::FILTER_TYPE_NOTCH, e.notch},
                           {FilterType::FILTER_TYPE_BAND_PASS, e.band_pass},
-                          {FilterType::FILTER_TYPE_PHASE_SHIFT_2, e.phase_shift}};
+                          {FilterType::FILTER_TYPE_ALL_PASS_2, e.all_pass_second_order}};
             for (const auto &c : chosen) {
               compared++;
               expect(same(micro_dsp::design_biquad(fs, dac, c.type, f, by_bandwidth).biquad,
@@ -297,7 +297,7 @@ static void check_c_interface() {
   const DacProfile *profiles[] = {&micro_dsp::STANDARD_PROFILE, &micro_dsp::TI_TAS58XX_PROFILE,
                                   &micro_dsp::TI_TAS57XX_PROFILE};
   for (int p = 0; p < 3; p++)
-    for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_PHASE_SHIFT_2); t++)
+    for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); t++)
       for (int widths = 0; widths < 3; widths++) {  // both widths (refused), the Q alone, the bandwidth alone
         const micro_dsp_filter_settings c_settings{3.0, widths == 2 ? 0.0 : 2.0, widths == 1 ? 0.0 : 250.0, 0.5};
         const FilterSettings cpp_settings{.gain_db = 3.0, .q = c_settings.q, .bandwidth_hz = c_settings.bandwidth_hz};

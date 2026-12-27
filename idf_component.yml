@@ -1,9 +1,11 @@
-version: "0.3.0"
+version: "0.4.0"
 description: "Designs EQ biquad filter coefficients in double precision, packs them in the fixed point formats of DSP amplifiers (TI TAS58xx, TAS57xx), and checks the response and headroom of a chain"
 url: "https://github.com/micro-dsp/micro-dsp"
 repository: "https://github.com/micro-dsp/micro-dsp.git"
 issues: "https://github.com/micro-dsp/micro-dsp/issues"
 license: "MIT"
+maintainers:
+  - "micro-dsp <micro-dsp@proton.me>"
 tags:
   - audio
   - dsp

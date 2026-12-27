@@ -33,9 +33,9 @@ enum class FilterFormula : uint8_t {
   FILTER_FORMULA_NOTCH_RBJ,            // RBJ cookbook notch: no gain, Q as RBJ defines it
   FILTER_FORMULA_BAND_PASS,            // no gain, bandwidth = frequency / Q
   FILTER_FORMULA_BAND_PASS_RBJ,  // RBJ cookbook BPF, 0 dB at the peak, not centred between the band edges: no gain
-  FILTER_FORMULA_ALL_PASS_FIRST_ORDER,  // 1st order all pass, phase -90 degrees at the frequency; no gain, no Q
-  FILTER_FORMULA_PHASE_SHIFT,           // 2nd order all pass, phase -180 degrees at the frequency; no gain
-  FILTER_FORMULA_PHASE_SHIFT_RBJ,       // RBJ cookbook APF (2nd order all pass): no gain, Q as RBJ defines it
+  FILTER_FORMULA_ALL_PASS_FIRST_ORDER,       // 1st order all pass, phase -90 degrees at the frequency; no gain, no Q
+  FILTER_FORMULA_ALL_PASS_SECOND_ORDER,      // 2nd order all pass, phase -180 degrees at the frequency; no gain
+  FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ,  // RBJ cookbook APF (2nd order all pass): no gain, Q as RBJ defines it
 };
 
 /// Designs one formula with the caller's Q and shelf rule: what design_biquad() does once the profile and the filter

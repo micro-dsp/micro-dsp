@@ -14,7 +14,7 @@
 using namespace micro_dsp;
 int main() {
   long n = 0, bad = 0;
-  for (int type = 0; type <= static_cast<int>(FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ); type++)
+  for (int type = 0; type <= static_cast<int>(FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ); type++)
     for (const double fs : {32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0})
       for (double f = 1.0; f < 24000.0; f *= 1.19)
         for (int g = -24; g <= 24; g += 4)

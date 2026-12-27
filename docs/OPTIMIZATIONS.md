@@ -35,7 +35,7 @@ Speed:
 - **O2** the shelves square sqrt(A) instead of calling sqrt.
 - **O3** 1 / a0 is calculated once and multiplied, instead of dividing every coefficient.
 - **O4** terms used more than once are calculated once.
-- **S8** the equalizer and the notch, band pass, phase shift and 3 dB peaking types need only cos(w0), so the sine
+- **S8** the equalizer and the notch, band pass, all pass and 3 dB peaking types need only cos(w0), so the sine
   kernel is skipped for them (14 to 15% faster for those types).
 - **S9** `pack_biquad()` works out the format's rounding limits once a pack, applies each coefficient's power of two
   factor from its exponent bits, and skips the numerator's scaling when it is 1.

@@ -3,10 +3,9 @@
 
 // The first, unoptimised version of design_formula_biquad() (named design() until 2026-10-31), written directly from
 // the published formulas. It is kept as the reference the optimised src/micro_dsp.cpp is checked against
-// (test/parity.cpp): both must give the same fixed point coefficients. The bass and
-// treble shelves, 1st order low and high pass and phase shift, then the Orfanidis peaking filter, the RBJ notch, all
-// pass and band pass and the 1st order all pass were added later, written the same way (tan and atan used directly, no
-// optimisation).
+// (test/parity.cpp): both must give the same fixed point coefficients. The bass and treble shelves, 1st order low and
+// high pass and the 2nd order all pass, then the Orfanidis peaking filter, the RBJ notch, all pass and band pass and the
+// 1st order all pass were added later, written the same way (tan and atan used directly, no optimisation).
 #include "reference_design.h"
 
 #include <cmath>
@@ -112,7 +111,7 @@ static Biquad pass(bool high, double sample_rate, double frequency, double gain_
 // manufacturer's tuning software does, with b = cos((w2 + w1) / 2) / cos((w2 - w1) / 2) = cos(w0) / cos(pi BW / Fs),
 // the lowpass to bandpass relation of A. G. Constantinides, "Spectral transformations for digital filters", Proc. IEE,
 // vol. 117, 1970, pp. 1585-1590. 1 / cos(x) = sqrt(1 + tan(x)^2).
-// Phase shift: the 2nd order all pass (Mitra section 4.6) the notch is built from, A(z) = 2 notch - 1:
+// The 2nd order all pass (Mitra section 4.6) the notch is built from, A(z) = 2 notch - 1:
 //   A(z) = (k - b (1 + k) z^-1 + z^-2) / (1 - b (1 + k) z^-1 + k z^-2),  b = cos(w0)
 static Biquad bandwidth_filter(FilterFormula type, double sample_rate, double frequency, double q) {
   const double w0 = angular_frequency(sample_rate, frequency);
@@ -120,7 +119,7 @@ static Biquad bandwidth_filter(FilterFormula type, double sample_rate, double fr
   const double inverse_1_plus_t = 1.0 / (1.0 + t);
   const double cos_w0 = std::cos(w0);
   const double k = (1.0 - t) * inverse_1_plus_t;
-  if (type == FilterFormula::FILTER_FORMULA_PHASE_SHIFT) {
+  if (type == FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER) {
     const double b1 = -cos_w0 * (1.0 + k);
     return {k, b1, 1.0, b1, k};
   }
@@ -190,7 +189,7 @@ static Biquad rbj_bandwidth_filter(FilterFormula type, double sample_rate, doubl
   const double a2 = (1.0 - alpha) / a0;
   if (type == FilterFormula::FILTER_FORMULA_NOTCH_RBJ)
     return {1.0 / a0, a1, 1.0 / a0, a1, a2};
-  if (type == FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ)
+  if (type == FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ)
     return {(1.0 - alpha) / a0, a1, (1.0 + alpha) / a0, a1, a2};
   return {alpha / a0, 0.0, -alpha / a0, a1, a2};
 }
@@ -247,7 +246,8 @@ Biquad design_formula_biquad(double sample_rate, FilterFormula type, double freq
   // a half bandwidth of pi / 2 or more has no usable tan (see src/micro_dsp.cpp): impossible input
   const bool tan_bandwidth =
       type == FilterFormula::FILTER_FORMULA_NOTCH || type == FilterFormula::FILTER_FORMULA_BAND_PASS ||
-      type == FilterFormula::FILTER_FORMULA_PHASE_SHIFT || type == FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK;
+      type == FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER ||
+      type == FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK;
   const double w0 = angular_frequency(sample_rate, frequency);
   if (tan_bandwidth && !(w0 / (2.0 * q) < PI / 2.0))
     return FLAT_BIQUAD;
@@ -260,7 +260,7 @@ Biquad design_formula_biquad(double sample_rate, FilterFormula type, double freq
     case FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED:
       return peaking_analog_matched(sample_rate, frequency, gain_db, q);
     case FilterFormula::FILTER_FORMULA_NOTCH_RBJ:
-    case FilterFormula::FILTER_FORMULA_PHASE_SHIFT_RBJ:
+    case FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ:
     case FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ:
       return rbj_bandwidth_filter(type, sample_rate, frequency, q);
     case FilterFormula::FILTER_FORMULA_ALL_PASS_FIRST_ORDER:
@@ -269,8 +269,8 @@ Biquad design_formula_biquad(double sample_rate, FilterFormula type, double freq
       return first_order(false, sample_rate, frequency, gain_db);
     case FilterFormula::FILTER_FORMULA_HIGH_PASS_FIRST_ORDER:
       return first_order(true, sample_rate, frequency, gain_db);
-    case FilterFormula::FILTER_FORMULA_PHASE_SHIFT:
-      return bandwidth_filter(FilterFormula::FILTER_FORMULA_PHASE_SHIFT, sample_rate, frequency, q);
+    case FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER:
+      return bandwidth_filter(FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, sample_rate, frequency, q);
     case FilterFormula::FILTER_FORMULA_LOW_PASS_CHEBYSHEV:
       return chebyshev(false, sample_rate, frequency, gain_db, ripple_db);
     case FilterFormula::FILTER_FORMULA_HIGH_PASS_CHEBYSHEV:

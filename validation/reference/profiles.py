@@ -6,7 +6,7 @@ formulas of recipes.py. DESIGNS[profile][filter](fs, f, gain_db, q, ripple_db) r
 TI_TAS57XX (the library's STANDARD_PROFILE, TI_TAS58XX_PROFILE and TI_TAS57XX_PROFILE). The names are the FilterType
 values without FILTER_TYPE_; PEAKING_EQ_ANALOG_MATCHED is checked with the formulas (test_library_functions.py).
 
-The notch, band pass and phase shift take a bandwidth in Hz in the library; here their q is a Q and the bandwidth is
+The notch, band pass and all pass take a bandwidth in Hz in the library; here their q is a Q and the bandwidth is
 f / Q, as the library's own conversion has it.
 """
 
@@ -21,7 +21,7 @@ FILTERS = ("EQUALIZER_BY_Q", "EQUALIZER_BY_BANDWIDTH", "PEAKING_EQ", "BASS_SHELF
            "HIGH_SHELF", "BUTTERWORTH_LOW_PASS_1", "BUTTERWORTH_HIGH_PASS_1", "VARIABLE_Q_LOW_PASS_2",
            "VARIABLE_Q_HIGH_PASS_2", "BUTTERWORTH_LOW_PASS_2", "BUTTERWORTH_HIGH_PASS_2", "LINKWITZ_RILEY_LOW_PASS_2",
            "LINKWITZ_RILEY_HIGH_PASS_2", "BESSEL_LOW_PASS_2", "BESSEL_HIGH_PASS_2", "CHEBYSHEV_LOW_PASS_2",
-           "CHEBYSHEV_HIGH_PASS_2", "NOTCH", "BAND_PASS", "PHASE_SHIFT_1", "PHASE_SHIFT_2")
+           "CHEBYSHEV_HIGH_PASS_2", "NOTCH", "BAND_PASS", "ALL_PASS_1", "ALL_PASS_2")
 
 # Bass and treble shelf: the RBJ shelf at Q 1/sqrt(2), with f either the midpoint (half the gain in dB) or, under a
 # rule, the point 3 dB short of the full gain, reached by moving the design frequency:
@@ -87,7 +87,7 @@ def _bandwidth(kind):
     return design
 
 
-def phase_shift_1(fs, f, g, q, ripple):
+def all_pass_1(fs, f, g, q, ripple):
     return r.first_order_allpass(fs, f)
 
 
@@ -115,7 +115,7 @@ COMMON = {  # the same in every profile
     "LINKWITZ_RILEY_HIGH_PASS_2": _pass(True, mpf("0.5")),
     "CHEBYSHEV_LOW_PASS_2": _chebyshev(False),
     "CHEBYSHEV_HIGH_PASS_2": _chebyshev(True),
-    "PHASE_SHIFT_1": phase_shift_1,
+    "ALL_PASS_1": all_pass_1,
 }
 
 STANDARD = {
@@ -130,7 +130,7 @@ STANDARD = {
     "BESSEL_HIGH_PASS_2": _pass(True, SQRT1_3),
     "NOTCH": lambda fs, f, g, q, ripple: r.rbj_notch(fs, f, q),
     "BAND_PASS": lambda fs, f, g, q, ripple: r.rbj_bpf_peak_0db(fs, f, q),
-    "PHASE_SHIFT_2": lambda fs, f, g, q, ripple: r.rbj_allpass(fs, f, q),
+    "ALL_PASS_2": lambda fs, f, g, q, ripple: r.rbj_allpass(fs, f, q),
 }
 
 TI_TAS58XX = {
@@ -145,7 +145,7 @@ TI_TAS58XX = {
     "BESSEL_HIGH_PASS_2": _pass(True, SQRT1_3),
     "NOTCH": _bandwidth("mitra_notch"),
     "BAND_PASS": _bandwidth("mitra_band_pass_centred"),
-    "PHASE_SHIFT_2": _bandwidth("mitra_allpass"),
+    "ALL_PASS_2": _bandwidth("mitra_allpass"),
 }
 
 TI_TAS57XX = {
@@ -160,7 +160,7 @@ TI_TAS57XX = {
     "BESSEL_HIGH_PASS_2": _pass(True, mpf("0.58")),
     "NOTCH": _bandwidth("mitra_notch"),
     "BAND_PASS": _bandwidth("mitra_band_pass_centred"),
-    "PHASE_SHIFT_2": _bandwidth("mitra_allpass"),
+    "ALL_PASS_2": _bandwidth("mitra_allpass"),
 }
 
 DESIGNS = {"STANDARD": STANDARD, "TI_TAS58XX": TI_TAS58XX, "TI_TAS57XX": TI_TAS57XX}
