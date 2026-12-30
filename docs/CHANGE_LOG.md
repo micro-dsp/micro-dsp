@@ -4,6 +4,15 @@ This document lists what changed in each release of micro-dsp that needs a chang
 added. The newest release is first. The release's own documents ([API.md](API.md), [API_MAP.md](API_MAP.md)) describe
 the interface as it is and do not mention earlier names.
 
+## 0.4.1 (from 0.4.0)
+
+No change is needed in a caller's code.
+
+- An ESP-IDF build needs ESP-IDF 5.5.4 or later; 0.4.0 needed 6.1.
+- The new build option `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` builds `pack_biquad()` for the TAS58xx EQ format only,
+  which is smaller. `MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ` keeps every format where a firmware also holds a
+  component for the TAS57xx ([build options](API.md#build-options)).
+
 ## 0.4.0 (from 0.3.0)
 
 The two all pass filter types are named all pass, the common term; their designs and enumeration values are unchanged:

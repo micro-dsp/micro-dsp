@@ -118,6 +118,11 @@ profile, and those of a selected filter type that is the same formula on every p
 profile must give `ok` true when its formula is built, and `ok` false with the flat biquad when it is not, and a profile of
 the caller's own must work for the formulas that are built.
 
+`test/format_option.cpp` is built without a format define, with each of `-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` and
+`-DMICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, and with both. It packs 200,000 random biquads in each of the three built-in
+formats and a copy of the TAS58xx EQ format. A format that is built must give the result and bytes of the reference
+(`test/pack_reference.h`), and one that is not must give `ok` false and write nothing.
+
 ### Compile checks and lint
 
 The following must hold when the library is compiled:

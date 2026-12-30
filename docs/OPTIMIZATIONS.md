@@ -7,20 +7,20 @@ plain formulas: every fixed point coefficient and packed byte the same, and the 
 
 ## Result
 
-Measured with 0.3.0 on an ESP32 (rev 3.1, 240 MHz, `-Os`, 96 kHz) on a Louder Rover board, by a speed test firmware
-that is not part of the release (1000 calls per formula), against the plain version. The plain version is the
+Measured with 0.4.1 on a board with an ESP32 (rev 3.1, 240 MHz, `-Os`, 96 kHz) and a TAS5805M DAC, by a speed test
+firmware that is not part of the release (1000 calls per formula), against the plain version. The plain version is the
 published formulas in double precision with `std::pow`, `std::sin`, `std::cos`, `std::tan`, `std::round` and
 `std::ldexp`, and a peak search in double precision throughout.
 
 | | Plain version | Library |
 |---|---|---|
-| Design, average per biquad (the 21 formulas) | 86.2 us | 43.8 us (49% less) |
-| Design and pack (TAS58xx) | 137.8 us | 79.6 us (42% less) |
+| Design, average per biquad (the 21 formulas) | 79 us | 44 us (43% less) |
+| Design and pack (TAS58xx) | 108 us | 73 us (33% less) |
 | Flash, design and pack, maths library functions included | about 15.8 KB | about 11.9 KB (25% less) |
-| Peak search, 15 biquads, 20 Hz to 20 kHz | 31.1 ms | 8.0 ms (74% less) |
+| Peak search, 15 biquads, 20 Hz to 20 kHz | 30.9 ms | 7.9 ms (75% less) |
 | RAM, heap | none | none |
 
-The library's flash is `design_biquad()` (9,061 bytes) and `pack_biquad()` (1,727 bytes), each linked alone with
+The library's flash is `design_biquad()` (9,061 bytes) and `pack_biquad()` (1,715 bytes), each linked alone with
 `--gc-sections` from the speed test firmware's build (xtensa GCC 15.2), and the `exp` and `sqrt` they call (1,092 bytes,
 picolibc). The plain version's flash was measured with ESP-IDF 5.5. A firmware links only the functions it calls, so one
 that never searches for a peak carries none of the search's code. For scale, writing one biquad to a TAS58xx over I2C at

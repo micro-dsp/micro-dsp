@@ -64,7 +64,7 @@ The table describes the version macro:
 
 | Name | Value |
 |---|---|
-| `MICRO_DSP_VERSION` | a macro in `include/micro_dsp_version.h` (valid as C and C++) that holds the version as a string, for example `"0.4.0"`; it is the same as `version` in `idf_component.yml` |
+| `MICRO_DSP_VERSION` | a macro in `include/micro_dsp_version.h` (valid as C and C++) that holds the version as a string, for example `"0.4.1"`; it is the same as `version` in `idf_component.yml` |
 
 ## Types
 
@@ -736,6 +736,7 @@ the biquad, then, in the second form, the sign, then the output buffer.
 
 `pack_biquad()` returns `ok` false and writes nothing when:
 
+- the build leaves the format out ([build options](#build-options));
 - `out` is shorter than the format's biquad, 5 x `coefficient_length_bytes` (`MAX_PACKED_BIQUAD_BYTES`, 40, always
   holds one);
 - a coefficient is not a number;
@@ -852,6 +853,8 @@ profiles, can leave the rest out to save flash. The table lists the defines:
 | `MICRO_DSP_WITH_<FILTER_TYPE>` | with `MICRO_DSP_SELECTED_FILTER_TYPES`, builds this filter type; `<FILTER_TYPE>` is the `FilterType` value without its `FILTER_TYPE_` prefix, for example `MICRO_DSP_WITH_EQUALIZER_BY_Q` |
 | `MICRO_DSP_SELECTED_PROFILES` | builds only the formulas the profiles selected with `MICRO_DSP_WITH_PROFILE_<PROFILE>` use |
 | `MICRO_DSP_WITH_PROFILE_<PROFILE>` | with `MICRO_DSP_SELECTED_PROFILES`, builds for this profile; `<PROFILE>` is the profile's name without `_PROFILE`, for example `MICRO_DSP_WITH_PROFILE_TI_TAS58XX` |
+| `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` | builds `pack_biquad()` for `TI_TAS58XX_EQ_FORMAT` only |
+| `MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ` | builds `pack_biquad()` for every format, also when `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` is defined |
 
 The two selections combine: the build holds the formulas that the selected filter types use on the selected profiles.
 Without `MICRO_DSP_SELECTED_FILTER_TYPES` every filter type is selected, and without `MICRO_DSP_SELECTED_PROFILES`
@@ -859,6 +862,12 @@ every built-in profile is selected and a profile of the caller's own can use any
 built, or a formula a profile needs that is not built, gives `ok` false with the flat biquad. With
 `MICRO_DSP_SELECTED_PROFILES`, a profile of the caller's own works for the formulas its choices share with the
 selected profiles.
+
+The format defines work on their own. Without them, `pack_biquad()` takes any format. With
+`MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ`, it takes `TI_TAS58XX_EQ_FORMAT` only, and the bytes it writes are the same. Pass
+the constant itself: a copy of it, or any other format, gives `ok` false. A component for the TAS57xx defines
+`MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, so a firmware that holds both components packs for both DACs. On an ESP32
+(ESP-IDF 6.1.1, `-Os`) `pack_biquad()` is 1,715 bytes, and 1,550 bytes built for `TI_TAS58XX_EQ_FORMAT` only.
 
 For example, an ESPHome TAS58xx component that offers the equalizer by Q and the low and high pass builds the Zolzer
 equalizer and the low and high pass formulas only:
@@ -870,6 +879,7 @@ cg.add_build_flag("-DMICRO_DSP_WITH_VARIABLE_Q_LOW_PASS_2")
 cg.add_build_flag("-DMICRO_DSP_WITH_VARIABLE_Q_HIGH_PASS_2")
 cg.add_build_flag("-DMICRO_DSP_SELECTED_PROFILES")
 cg.add_build_flag("-DMICRO_DSP_WITH_PROFILE_TI_TAS58XX")
+cg.add_build_flag("-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ")
 ```
 
 Pass the defines as build flags. `cg.add_define()` does not work for this: it writes ESPHome's `defines.h`, which the
@@ -897,6 +907,6 @@ filter types built for every profile are about 5.5 KB. On an ESP32-S3 it is with
 |---|---|---|
 | `search_peak_gain_db()` | 1,376 bytes (1,152 of them the biquads' terms) | about 2 KB |
 | `design_biquad()` and the other design functions | up to 128 bytes | about 1 KB |
-| `pack_biquad()` | 256 bytes | about 1 KB |
+| `pack_biquad()` | 240 bytes | about 1 KB |
 
 The calls each function makes inside the library add under 400 bytes to these frames.

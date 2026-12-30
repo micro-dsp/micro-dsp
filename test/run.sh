@@ -16,7 +16,8 @@
 #      transform, DAC profiles (design_biquad() against the formula and Q each profile names), the settings rules, the C
 #      interface against the C++ functions it wraps
 #   4. tools/find_conventions on its sample export; the library's own sin and cos (src/trig.h) against the host's
-#   5. the build options of src/selected_types.h: every filter type built on its own, none, and the profile selections
+#   5. the build options of src/selected_types.h: every filter type built on its own, none, the profile selections, and the
+#      formats of pack_biquad() (test/format_option.cpp)
 #   6. the headers after platform macros (termios.h, Arduino.h, SDKs); invalid formats and unused results do not compile;
 #      clang-format and clang-tidy with ESPHome's configuration on src/ and include/ (test/lint.sh; skipped when not
 #      installed)
@@ -131,7 +132,17 @@ build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q
 -DMICRO_DSP_WITH_NOTCH -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS57XX" $(( 3 | (1 << 20) )) 4
 build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q -DMICRO_DSP_WITH_VARIABLE_Q_LOW_PASS_2 \
 -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS58XX" $(( 1 | (1 << 10) )) 2
-[ $options -eq 0 ] && echo "every selection builds and gives the selected filter types and profiles only" || status=1
+# the formats: only the TAS58xx EQ format alone leaves the others out
+FORMAT_58XX="-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ" FORMAT_57XX="-DMICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ"
+format_option() {
+  g++ $FLAGS $1 "$HERE/format_option.cpp" $LIBRARY "$HERE/../src/micro_dsp_c.cpp" -o "$OUT/format_option" &&
+    "$OUT/format_option" "$2" || { echo "  build failed or wrong with: $1"; options=1; }
+}
+format_option "" 1
+format_option "$FORMAT_58XX" 0
+format_option "$FORMAT_57XX" 1
+format_option "$FORMAT_58XX $FORMAT_57XX" 1
+[ $options -eq 0 ] && echo "every selection builds and gives the selected filter types, profiles and formats only" || status=1
 # Platform headers define common names as macros: ESP-IDF's sys/termios.h B0 (with CONFIG_VFS_SUPPORT_TERMIOS, which
 # ESPHome sets for the logger on USB Serial JTAG), Arduino.h PI, HALF_PI, TWO_PI, the Realtek SDKs SUCCESS, ON, OFF.
 # The headers must still compile after them: host stand-ins for those macros, and a few more common names

@@ -324,10 +324,10 @@ const DesignResult align = design_biquad(96000.0, STANDARD_PROFILE, FilterType::
 
 - ESP-IDF: add it from the ESP Component Registry
   ([micro-dsp/micro-dsp](https://components.espressif.com/components/micro-dsp/micro-dsp)) with
-  `idf.py add-dependency "micro-dsp/micro-dsp^0.4.0"`, which adds it to the project's `idf_component.yml`, or copy it
-  into the project's `components/` folder; it is tested with ESP-IDF 6.1 and needs 6.1 or later.
+  `idf.py add-dependency "micro-dsp/micro-dsp^0.4.1"`, which adds it to the project's `idf_component.yml`, or copy it
+  into the project's `components/` folder; it is tested with ESP-IDF 5.5.4 and 6.1.1 and needs 5.5.4 or later.
 - ESPHome (ESP-IDF framework): in the external component's `__init__.py`, call
-  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.4.0")` from `esphome.components.esp32`.
+  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.4.1")` from `esphome.components.esp32`.
 - PlatformIO, any framework including Arduino: add it to `lib_deps` (`library.json`); it builds with C++20, and the code
   that includes it needs C++20 too (`build_unflags = -std=gnu++17`, `build_flags = -std=gnu++20`).
 - Other builds: compile `src/micro_dsp.cpp` and `src/micro_dsp_response.cpp` with `include/` on the include path
@@ -346,7 +346,8 @@ a fixed set of profiles (known when it is compiled, not chosen at run time), can
 compiled with. `<FILTER_TYPE>` is the `FilterType` value without `FILTER_TYPE_`, for example
 `-DMICRO_DSP_WITH_EQUALIZER_BY_Q` and `-DMICRO_DSP_WITH_LOW_SHELF`. `<PROFILE>` is the profile's name without `_PROFILE`,
 for example `-DMICRO_DSP_WITH_PROFILE_TI_TAS58XX`. The build holds the formulas that the selected filter types use on the
-selected profiles. Where the flags go depends on the build:
+selected profiles. A firmware that packs for the TAS58xx EQ only can also add the flag
+`-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ`, which makes `pack_biquad()` smaller. Where the flags go depends on the build:
 
 - PlatformIO: add them to the `build_flags` line of `platformio.ini`.
 - ESP-IDF: add them in the project's `CMakeLists.txt` with

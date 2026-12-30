@@ -136,11 +136,10 @@ void write_bytes(const BiquadFormat &format, const int32_t (&words)[5], uint8_t 
   }
 }
 
-}  // namespace
-
 // Scales and rounds the coefficients to the format's words, checks stability, writes the bytes; see
 // docs/FILTERS.md#fixed-point
-PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept {
+MICRO_DSP_ALWAYS_INLINE PackResult pack(const BiquadFormat &format, const Biquad &biquad, ASign form,
+                                        std::span<uint8_t> out) {
   const FormatConstants &k = format.constants;
   const PackResult fail{1.0, 0, false};
   if (!k.valid || out.size() < internal::packed_biquad_bytes(format))
@@ -169,6 +168,19 @@ PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, ASign f
     return fail;
   write_bytes(format, words, out.data());
   return {fit, internal::packed_biquad_bytes(format), true};
+}
+
+}  // namespace
+
+PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept {
+#if defined(MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ) && !defined(MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ)
+  // The only format built: the compiler knows its fields, so the code is smaller; see docs/API.md#build-options
+  if (&format != &TI_TAS58XX_EQ_FORMAT)
+    return {1.0, 0, false};
+  return pack(TI_TAS58XX_EQ_FORMAT, biquad, form, out);
+#else
+  return pack(format, biquad, form, out);
+#endif
 }
 
 }  // namespace micro_dsp
