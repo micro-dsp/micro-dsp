@@ -85,6 +85,9 @@ static const Expected PROFILES[] = {
     {&micro_dsp::TI_TAS57XX_PROFILE, FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK,
      FilterFormula::FILTER_FORMULA_EQUALIZER, FilterFormula::FILTER_FORMULA_NOTCH, FilterFormula::FILTER_FORMULA_BAND_PASS,
      FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, true},
+    {&micro_dsp::TI_AIC3XXX_PROFILE, FilterFormula::FILTER_FORMULA_PEAKING, FilterFormula::FILTER_FORMULA_EQUALIZER,
+     FilterFormula::FILTER_FORMULA_NOTCH, FilterFormula::FILTER_FORMULA_BAND_PASS,
+     FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER, true},
 };
 
 static double pi_tan_q(double bandwidth, double fs, double f) {  // reference for the prewarped Q
@@ -177,6 +180,8 @@ static void check_shelves() {
                                : micro_dsp::design_formula_biquad(48000.0, plain, f, g, 0.70710678118654752440).biquad;
         expect(same(standard, rbj), "STANDARD_PROFILE shelf = RBJ shelf at Q 1/sqrt(2)");
         const Biquad tas57 = micro_dsp::design_biquad(48000.0, micro_dsp::TI_TAS57XX_PROFILE, filter, f, gain_only).biquad;
+        expect(same(micro_dsp::design_biquad(48000.0, micro_dsp::TI_AIC3XXX_PROFILE, filter, f, gain_only).biquad, tas57),
+               "AIC3xxx shelf = TAS57xx shelf");
         if (std::fabs(g) == 6.0) {
           // the frequency moves by r = (G - 2 / G)^(1/4) on the tan(w / 2) axis
           const double big_g = std::pow(10.0, 6.0 / 20.0);
@@ -293,10 +298,10 @@ static void check_helpers() {
 
 static void check_c_interface() {
   const micro_dsp_dac_profile *handles[] = {micro_dsp_standard_profile, micro_dsp_ti_tas58xx_profile,
-                                            micro_dsp_ti_tas57xx_profile};
+                                            micro_dsp_ti_tas57xx_profile, micro_dsp_ti_aic3xxx_profile};
   const DacProfile *profiles[] = {&micro_dsp::STANDARD_PROFILE, &micro_dsp::TI_TAS58XX_PROFILE,
-                                  &micro_dsp::TI_TAS57XX_PROFILE};
-  for (int p = 0; p < 3; p++)
+                                  &micro_dsp::TI_TAS57XX_PROFILE, &micro_dsp::TI_AIC3XXX_PROFILE};
+  for (int p = 0; p < 4; p++)
     for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); t++)
       for (int widths = 0; widths < 3; widths++) {  // both widths (refused), the Q alone, the bandwidth alone
         const micro_dsp_filter_settings c_settings{3.0, widths == 2 ? 0.0 : 2.0, widths == 1 ? 0.0 : 250.0, 0.5};

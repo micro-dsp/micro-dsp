@@ -280,7 +280,7 @@ A DAC profile's `ShelfRule` says when step 2 applies (the TAS58xx's is `BEYOND_6
 |---|---|---|
 | `HALF_GAIN` (`STANDARD_PROFILE`) | at every gain | never |
 | `BEYOND_6DB` (TAS58xx) | up to +-6 dB | beyond +-6 dB |
-| `FROM_6DB` (TAS57xx) | below +-6 dB | from +-6 dB |
+| `FROM_6DB` (TAS57xx, TLV320AIC3xxx) | below +-6 dB | from +-6 dB |
 
 r exists only when V > sqrt(2) (|gain| above 3.01 dB), so a rule can switch to step 2 no lower than that.
 
@@ -322,8 +322,8 @@ The RBJ cookbook LPF and HPF, with the gain applied to the numerator:
     b0 = b2 = (1 -/+ cos(w0)) / 2 / a0,  b1 = +/-2 b0,  a0 = 1 + alpha,  a1 = -2 cos(w0) / a0,  a2 = (1 - alpha) / a0
 
 Q = 1/sqrt(2) is the 2nd order Butterworth, and Q 0.5 is the 2nd order Linkwitz-Riley. Two Butterworth sections in
-series give the 4th order Linkwitz-Riley. Bessel is Q 1/sqrt(3) for the TAS58xx and 0.58 for the TAS57xx, the values
-whose biquads match the output of the manufacturer's tuning software for each DAC.
+series give the 4th order Linkwitz-Riley. Bessel is Q 1/sqrt(3) for the TAS58xx and 0.58 for the TAS57xx and
+the TLV320AIC3xxx, the values whose biquads match the output of the manufacturer's tuning software for each DAC.
 
 At the set frequency the level is 20 log10(Q): Butterworth -3.01 dB, Bessel -4.77 dB (-4.73 dB at 0.58) and
 Linkwitz-Riley -6.02 dB. Bessel's frequency is the pole frequency, not the -3 dB point.
@@ -663,6 +663,11 @@ conversion above, the padding and the byte order. The library's formats and thei
   EQ blocks store b0, b1 / 2, b2, -a1 / 2, -a2; the bass enhancer's sections -a1 / 2, -a2, b0 / 2, b1 / 4, b2 / 2 (the
   DSP doubles the stored values). The same packing was observed in the TAS57xx code of airplay-esp32
   ([ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas57xx-tas5754m-tas5756m)).
+- `TI_AIC32X4_EQ_FORMAT`: TLV320AIC3204 application reference guide (SLAA557), Table 2-18 and sections 5.12 and 5.13:
+  each biquad's N0, N1, N2, D1, D2 in that order, 24 bit coefficients in the first 3 of 4 registers, most significant
+  byte first, and a flat biquad's N0 is 0x7FFFFF. The exports of the manufacturer's tuning software give the rest: the
+  biquad is (N0 + 2 N1 z^-1 + N2 z^-2) / (1 - 2 D1 z^-1 - D2 z^-2), so N1 is b1 / 2, D1 is -a1 / 2 and D2 is -a2, with
+  1.0 = 2^23 - 1.
 
 Every enumeration value starts with its enumeration's name, for example `Coefficient::COEFFICIENT_B0` and
 `Endian::ENDIAN_BIG`, as ESPHome requires. Platform headers define common names as macros: `B0` in ESP-IDF's
@@ -862,6 +867,10 @@ The checks against the exports of the manufacturer's tuning software are as foll
   or closer to the exact filter formula result. Other sample rates follow the same formulas.
 - The TAS57xx formats: checked against biquads exported from the manufacturer's tuning software for the TAS5754M, byte
   for byte.
+- The TLV320AIC3xxx profile: 57 filters exported from the manufacturer's tuning software, which rounds toward zero to 16
+  bits. The profile's biquads rounded that way give every exported word. The library rounds to nearest, to 24 bits, and
+  the response of its fixed point coefficients is within 0.1 dB of the exported biquad's or closer to the exact filter
+  formula result.
 - A TAS58xx input mixer gain (9.23) is `to_fixed_word(db_to_linear(gain_db), 23)`. At -10, +8 and +18 dB, and for every
   gain from -109 dB up, it equals the value the manufacturer's tuning software outputs. At the lowest setting, -110 dB,
   the value is 0 and differs. Write the value most significant byte first. The channel volume (9.23) is the same,

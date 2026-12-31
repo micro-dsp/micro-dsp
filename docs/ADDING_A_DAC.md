@@ -66,11 +66,11 @@ are written in the tables without their prefix: in code each starts with its enu
 
 The table lists worked examples of the fields for four blocks:
 
-| | TI TAS58xx EQ | TI TAS57xx EQ | TI TAS57xx bass enhancer | TI TLV320AIC3xxx (an example only, derived from TI note SLAA447) |
+| | TI TAS58xx EQ | TI TAS57xx EQ | TI TAS57xx bass enhancer | TI TLV320AIC32x4 DAC biquads |
 |---|---|---|---|---|
-| Number format | 5.27 | 1.23 | 1.23 | 1.15 |
+| Number format | 5.27 | 1.23 | 1.23 | 1.23 |
 | Scale | `FULL_SCALE` | `FULL_SCALE` | `FULL_SCALE` | `FULL_SCALE` |
-| Bytes, padding | 4, `NONE` | 4, `AFTER` | 4, `AFTER` | 2, `NONE` |
+| Bytes, padding | 4, `NONE` | 4, `AFTER` | 4, `AFTER` | 4, `AFTER` |
 | `multiply_by` (b0, b1, b2, a1, a2) | 1, 1, 1, -1, -1 | 1, 0.5, 1, -0.5, -1 | 0.5, 0.25, 0.5, -0.5, -1 | 1, 0.5, 1, -0.5, -1 |
 | `write_order` | B0 B1 B2 A1 A2 | B0 B1 B2 A1 A2 | A1 A2 B0 B1 B2 | B0 B1 B2 A1 A2 |
 
@@ -223,6 +223,44 @@ order all pass).
 Limits, from airplay-esp32's TAS57xx code, which clamps to them: the gain is -15 to +12 dB. The frequency is from 1 Hz
 to the lower of 20 kHz and 0.49 x the sample rate. Q is 0.01 to 100. For the EQ (Q), the Q is raised so that the half
 bandwidth w0 / 2Q is at most 1.5533 radians.
+
+### TI TLV320AIC3xxx (TLV320AIC3204)
+
+The profile is `TI_AIC3XXX_PROFILE`, and its biquad format for the DAC biquads of the TLV320AIC3204 is
+`TI_AIC32X4_EQ_FORMAT`.
+
+The exports are from the manufacturer's tuning software for its TLV320AIC3xxx codecs: 57 filters at 44.1 and 48 kHz, in
+16 bit words. The profile's biquads, rounded toward zero as that software rounds them, give every exported word.
+
+The first table lists each filter of the manufacturer's tuning software, the `FilterType` that gives it, the formula and
+the width it takes, and its source:
+
+| Filter in the manufacturer's tuning software | `FilterType` | Formula and width | Source |
+|---|---|---|---|
+| EQ (bandwidth, in Hz) | `EQUALIZER_BY_BANDWIDTH` | Zolzer equalizer, `bandwidth_hz`, Q from the prewarped bandwidth (`PREWARPED`) | exports |
+| Bass Shelf, Treble Shelf | `BASS_SHELF`, `TREBLE_SHELF` | bass and treble shelf, no Q; rule `FROM_6DB` | exports |
+| Low / High Pass, Butterworth (1st order) | `BUTTERWORTH_LOW_PASS_1`, `BUTTERWORTH_HIGH_PASS_1` | 1st order low and high pass | exports |
+| Low / High Pass, Variable Q (2nd order) | `VARIABLE_Q_LOW_PASS_2`, `VARIABLE_Q_HIGH_PASS_2` | 2nd order low and high pass, `q` | exports |
+| Low / High Pass, Butterworth (2nd order) | `BUTTERWORTH_LOW_PASS_2`, `BUTTERWORTH_HIGH_PASS_2` | 2nd order low and high pass, Q = 0.707 | exports |
+| Low / High Pass, Linkwitz-Riley (2nd order) | `LINKWITZ_RILEY_LOW_PASS_2`, `LINKWITZ_RILEY_HIGH_PASS_2` | 2nd order low and high pass, Q = 0.5 | exports |
+| Low / High Pass, Bessel (2nd order) | `BESSEL_LOW_PASS_2`, `BESSEL_HIGH_PASS_2` | 2nd order low and high pass, Q = 0.58 | exports |
+| Notch (bandwidth in Hz) | `NOTCH` | Mitra notch, `bandwidth_hz`, Q = f / BW | exports |
+| Phase Shift (2nd order) | `ALL_PASS_2` | Mitra 2nd order all pass, `bandwidth_hz`, Q = f / BW | exports |
+
+The second table lists each `FilterType` that has no filter of its own in the manufacturer's tuning software:
+
+| `FilterType` | Formula and width | Source |
+|---|---|---|
+| `EQUALIZER_BY_Q`, `PEAKING_EQ` | RBJ peaking equalizer, `q` | `STANDARD_PROFILE` |
+| `PEAKING_EQ_ANALOG_MATCHED` | Orfanidis 1997 peak matched to the RBJ peak's analog response, `q` | the same on every profile ([FILTERS.md](FILTERS.md#peaking-matched-to-its-analog-response)) |
+| `LOW_SHELF`, `HIGH_SHELF` | RBJ low and high shelf, `q` | `STANDARD_PROFILE` |
+| `CHEBYSHEV_LOW_PASS_2`, `CHEBYSHEV_HIGH_PASS_2` | 2nd order Chebyshev low and high pass; `ripple_db` as given (positive) | `STANDARD_PROFILE` |
+| `BAND_PASS` | Mitra band pass, `bandwidth_hz`, Q = f / BW | the profile's `band_formula`, which its notch and all pass set |
+| `ALL_PASS_1` | 1st order all pass | `STANDARD_PROFILE` |
+
+Limits: the exports cover 100 Hz to 20 kHz and -10 to +12 dB. The TLV320AIC3204's 1.23 coefficients hold every cut, and
+a boost is scaled down to fit ([Boosts on the TAS57xx](API.md#boosts-on-the-tas57xx)). The number of biquads depends on
+the codec's processing block.
 
 The formulas and their published sources are described in [FILTERS.md](FILTERS.md).
 

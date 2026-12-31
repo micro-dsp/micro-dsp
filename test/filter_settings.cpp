@@ -63,10 +63,10 @@ static bool refused(const DesignResult &r) { return !r.ok && flat(r.biquad); }
 int main() {
   constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
   constexpr double INF = std::numeric_limits<double>::infinity();
-  const DacProfile *profiles[3] = {&STANDARD_PROFILE, &TI_TAS58XX_PROFILE, &TI_TAS57XX_PROFILE};
+  const DacProfile *profiles[4] = {&STANDARD_PROFILE, &TI_TAS58XX_PROFILE, &TI_TAS57XX_PROFILE, &TI_AIC3XXX_PROFILE};
   constexpr double FS = 48000.0, F = 1000.0;
   long checks = 0;
-  for (int p = 0; p < 3; p++)
+  for (int p = 0; p < 4; p++)
     for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); t++) {
       const DacProfile &dac = *profiles[p];
       const FilterType type = static_cast<FilterType>(t);

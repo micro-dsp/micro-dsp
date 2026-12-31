@@ -155,6 +155,7 @@ static constexpr BiquadFormat FORMATS[] = {
     TI_TAS58XX_EQ_FORMAT,
     TI_TAS57XX_EQ_FORMAT,
     TI_TAS57XX_BASS_ENHANCER_FORMAT,
+    TI_AIC32X4_EQ_FORMAT,
     BiquadFormat{"test", "test", 2, 14, Scale::SCALE_POWER_OF_TWO, 2, Padding::PADDING_NONE, Endian::ENDIAN_LITTLE,
                  Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, 1, 1}, ORDER_A},
     BiquadFormat{"test", "test", 3, 21, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_BEFORE, Endian::ENDIAN_LITTLE,

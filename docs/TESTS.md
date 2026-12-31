@@ -111,15 +111,16 @@ must be within 1 ulp, the smallest step of a double ([FILTERS.md](FILTERS.md#sin
 ### Build options
 
 `test/build_options.cpp` is built with `-DMICRO_DSP_SELECTED_FILTER_TYPES` and no type, then with each filter type on its
-own, then with `-DMICRO_DSP_SELECTED_PROFILES` and no profile, each profile on its own, two together, and two
+own, then with `-DMICRO_DSP_SELECTED_PROFILES` and no profile, each profile on its own, two together, and three
 combinations of both selections ([API.md](API.md#build-options)). The test holds its own model of which formula each
 filter type gives on each profile, and which formulas a build holds: those of a selected filter type on a selected
 profile, and those of a selected filter type that is the same formula on every profile. Every filter type on every
 profile must give `ok` true when its formula is built, and `ok` false with the flat biquad when it is not, and a profile of
 the caller's own must work for the formulas that are built.
 
-`test/format_option.cpp` is built without a format define, with each of `-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` and
-`-DMICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, and with both. It packs 200,000 random biquads in each of the three built-in
+`test/format_option.cpp` is built without a format define, with each of `-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ`,
+`-DMICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ` and `-DMICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ`, and with the first and either of
+the others. It packs 200,000 random biquads in each of the four built-in
 formats and a copy of the TAS58xx EQ format. A format that is built must give the result and bytes of the reference
 (`test/pack_reference.h`), and one that is not must give `ok` false and write nothing.
 

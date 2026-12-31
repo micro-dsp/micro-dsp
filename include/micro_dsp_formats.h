@@ -268,4 +268,20 @@ inline constexpr BiquadFormat TI_TAS57XX_BASS_ENHANCER_FORMAT{
     {Coefficient::COEFFICIENT_A1, Coefficient::COEFFICIENT_A2, Coefficient::COEFFICIENT_B0, Coefficient::COEFFICIENT_B1,
      Coefficient::COEFFICIENT_B2}};
 
+// TLV320AIC3204 DAC biquads (TI SLAA557): 1.23 in the top 3 of 4 registers, big endian; N0, N1, N2, D1, D2 are
+// b0, b1 / 2, b2, -a1 / 2, -a2
+inline constexpr BiquadFormat TI_AIC32X4_EQ_FORMAT{
+    "TI TLV320AIC32x4 (TLV320AIC3204)",
+    "DAC biquads",
+    1,
+    23,
+    Scale::SCALE_FULL_SCALE,
+    4,
+    Padding::PADDING_AFTER,
+    Endian::ENDIAN_BIG,
+    Overflow::OVERFLOW_SCALE_NUMERATOR,
+    Biquad{1.0, 0.5, 1.0, -0.5, -1.0},
+    {Coefficient::COEFFICIENT_B0, Coefficient::COEFFICIENT_B1, Coefficient::COEFFICIENT_B2, Coefficient::COEFFICIENT_A1,
+     Coefficient::COEFFICIENT_A2}};
+
 }  // namespace micro_dsp

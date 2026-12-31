@@ -23,7 +23,8 @@ int main() {
             Biquad m = design_formula_biquad(fs, static_cast<FilterFormula>(type), f, g, q, 0.5).biquad;
             m.a1 = -m.a1;  // held with a1 and a2 negated, as a caller's own arrays
             m.a2 = -m.a2;
-            for (const BiquadFormat *fmt : {&TI_TAS58XX_EQ_FORMAT, &TI_TAS57XX_EQ_FORMAT, &TI_TAS57XX_BASS_ENHANCER_FORMAT}) {
+            for (const BiquadFormat *fmt : {&TI_TAS58XX_EQ_FORMAT, &TI_TAS57XX_EQ_FORMAT, &TI_TAS57XX_BASS_ENHANCER_FORMAT,
+                                            &TI_AIC32X4_EQ_FORMAT}) {
               uint8_t a[MAX_PACKED_BIQUAD_BYTES] = {}, b[MAX_PACKED_BIQUAD_BYTES] = {};
               const PackResult ra = pack_biquad(*fmt, s, a), rb = pack_biquad(*fmt, m, ASign::A_SIGN_NEGATED, b);
               n++;

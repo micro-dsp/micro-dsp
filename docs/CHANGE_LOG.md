@@ -4,6 +4,17 @@ This document lists what changed in each release of micro-dsp that needs a chang
 added. The newest release is first. The release's own documents ([API.md](API.md), [API_MAP.md](API_MAP.md)) describe
 the interface as it is and do not mention earlier names.
 
+## Next release (from 0.4.1)
+
+No change is needed in a caller's code.
+
+- `TI_AIC3XXX_PROFILE` and `TI_AIC32X4_EQ_FORMAT`: the TI TLV320AIC3204 codec's DAC biquads
+  ([ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)), with the C handles
+  `micro_dsp_ti_aic3xxx_profile` and `micro_dsp_ti_aic32x4_eq_format`, and the build options
+  `MICRO_DSP_WITH_PROFILE_TI_AIC3XXX` and `MICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ`.
+- The Python validation checks the bytes that `pack_biquad()` writes in every biquad format
+  ([VALIDATION.md](VALIDATION.md#what-it-checks)).
+
 ## 0.4.1 (from 0.4.0)
 
 No change is needed in a caller's code.
