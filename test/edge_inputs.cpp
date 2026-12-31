@@ -122,7 +122,7 @@ int main() {
             refused += d.ok ? 0 : 1;
             expect(sound(d), "a design is ok and finite, or refused and flat");
           }
-  for (const DacProfile *p : {&STANDARD_PROFILE, &TI_TAS58XX_PROFILE, &TI_TAS57XX_PROFILE})
+  for (const DacProfile *p : {&STANDARD_PROFILE, &TI_TAS58XX_PROFILE, &TI_TAS57XX_PROFILE, &TI_AIC3XXX_PROFILE})
     for (int t = 0; t <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2) + 2; t++)
       for (const double g : gains)
         for (const double q : qs) {
@@ -226,7 +226,8 @@ int main() {
   }
 
   // a short buffer is refused and untouched
-  for (const BiquadFormat *format : {&TI_TAS58XX_EQ_FORMAT, &TI_TAS57XX_EQ_FORMAT, &TI_TAS57XX_BASS_ENHANCER_FORMAT}) {
+  for (const BiquadFormat *format : {&TI_TAS58XX_EQ_FORMAT, &TI_TAS57XX_EQ_FORMAT, &TI_TAS57XX_BASS_ENHANCER_FORMAT,
+                                     &TI_AIC32X4_EQ_FORMAT}) {
     uint8_t buffer[MAX_PACKED_BIQUAD_BYTES];
     const size_t need = internal::packed_biquad_bytes(*format);
     for (size_t size = 0; size < need; size++) {
@@ -249,7 +250,8 @@ int main() {
     for (double &x : c)
       x = std::bit_cast<double>(rng());
     const Biquad b{c[0], c[1], c[2], c[3], c[4]};
-    for (const BiquadFormat *format : {&TI_TAS58XX_EQ_FORMAT, &TI_TAS57XX_EQ_FORMAT, &TI_TAS57XX_BASS_ENHANCER_FORMAT})
+    for (const BiquadFormat *format : {&TI_TAS58XX_EQ_FORMAT, &TI_TAS57XX_EQ_FORMAT, &TI_TAS57XX_BASS_ENHANCER_FORMAT,
+                                     &TI_AIC32X4_EQ_FORMAT})
       for (const ASign form : {ASign::A_SIGN_STANDARD, ASign::A_SIGN_NEGATED}) {
         uint8_t buffer[MAX_PACKED_BIQUAD_BYTES];
         std::memset(buffer, 0xA5, sizeof buffer);

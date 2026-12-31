@@ -52,7 +52,7 @@ int main() {
            "all_pass_frequency_from_delay refuses it");
     expect(bandwidth_hz_from_octaves(1, x) == 0 && bandwidth_hz_from_octaves(x, 1000) == 0,
            "bandwidth_hz_from_octaves refuses it");
-    for (const DacProfile *dac : {&STANDARD_PROFILE, &TI_TAS57XX_PROFILE})
+    for (const DacProfile *dac : {&STANDARD_PROFILE, &TI_TAS57XX_PROFILE, &TI_AIC3XXX_PROFILE})
       expect(internal::q_from_bandwidth_hz(48000, dac->bandwidth_to_q, x, 1000) == 0 &&
                  internal::q_from_bandwidth_hz(x, dac->bandwidth_to_q, 100, 1000) == 0 &&
                  internal::q_from_bandwidth_hz(48000, dac->bandwidth_to_q, 100, x) == 0,

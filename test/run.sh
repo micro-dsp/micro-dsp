@@ -105,7 +105,7 @@ TYPES=(EQUALIZER_BY_Q EQUALIZER_BY_BANDWIDTH PEAKING_EQ PEAKING_EQ_ANALOG_MATCHE
   HIGH_SHELF BUTTERWORTH_LOW_PASS_1 BUTTERWORTH_HIGH_PASS_1 VARIABLE_Q_LOW_PASS_2 VARIABLE_Q_HIGH_PASS_2
   BUTTERWORTH_LOW_PASS_2 BUTTERWORTH_HIGH_PASS_2 LINKWITZ_RILEY_LOW_PASS_2 LINKWITZ_RILEY_HIGH_PASS_2 BESSEL_LOW_PASS_2
   BESSEL_HIGH_PASS_2 CHEBYSHEV_LOW_PASS_2 CHEBYSHEV_HIGH_PASS_2 NOTCH BAND_PASS ALL_PASS_1 ALL_PASS_2)
-PROFILES=(STANDARD TI_TAS58XX TI_TAS57XX)
+PROFILES=(STANDARD TI_TAS58XX TI_TAS57XX TI_AIC3XXX)
 ALL_TYPES=$(( (1 << 24) - 1 ))
 options=0
 # one build of build_options.cpp: compiler flags, then the types mask and the profiles mask the build must give
@@ -116,13 +116,13 @@ build_options() {
     "$OUT/build_options" "$types_mask" "$profiles_mask" || { echo "  build failed or wrong with: $flags"; options=1; }
 }
 # no types selected, then each type on its own (every profile)
-build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES" 0 8
+build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES" 0 16
 for t in $(seq 0 23); do
-  build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_${TYPES[$t]}" $((1 << t)) 8
+  build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_${TYPES[$t]}" $((1 << t)) 16
 done
 # every type, with no profile selected, then each profile on its own, two together, and none
 build_options "-DMICRO_DSP_SELECTED_PROFILES" $ALL_TYPES 0
-for p in 0 1 2; do
+for p in 0 1 2 3; do
   build_options "-DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_${PROFILES[$p]}" $ALL_TYPES $((1 << p))
 done
 build_options "-DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS58XX -DMICRO_DSP_WITH_PROFILE_TI_TAS57XX" \
@@ -132,8 +132,12 @@ build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q
 -DMICRO_DSP_WITH_NOTCH -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS57XX" $(( 3 | (1 << 20) )) 4
 build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q -DMICRO_DSP_WITH_VARIABLE_Q_LOW_PASS_2 \
 -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS58XX" $(( 1 | (1 << 10) )) 2
+# the equalizer by Q on the AIC3xxx alone, as a component for it builds the library
+build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q \
+-DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_AIC3XXX" 1 8
 # the formats: only the TAS58xx EQ format alone leaves the others out
 FORMAT_58XX="-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ" FORMAT_57XX="-DMICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ"
+FORMAT_32X4="-DMICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ"
 format_option() {
   g++ $FLAGS $1 "$HERE/format_option.cpp" $LIBRARY "$HERE/../src/micro_dsp_c.cpp" -o "$OUT/format_option" &&
     "$OUT/format_option" "$2" || { echo "  build failed or wrong with: $1"; options=1; }
@@ -142,6 +146,8 @@ format_option "" 1
 format_option "$FORMAT_58XX" 0
 format_option "$FORMAT_57XX" 1
 format_option "$FORMAT_58XX $FORMAT_57XX" 1
+format_option "$FORMAT_32X4" 1
+format_option "$FORMAT_58XX $FORMAT_32X4" 1
 [ $options -eq 0 ] && echo "every selection builds and gives the selected filter types, profiles and formats only" || status=1
 # Platform headers define common names as macros: ESP-IDF's sys/termios.h B0 (with CONFIG_VFS_SUPPORT_TERMIOS, which
 # ESPHome sets for the logger on USB Serial JTAG), Arduino.h PI, HALF_PI, TWO_PI, the Realtek SDKs SUCCESS, ON, OFF.

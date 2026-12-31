@@ -2,8 +2,8 @@
 # Copyright (c) 2026 mrtoy-me
 """The formula and Q each DAC profile uses for each FilterType (docs/ADDING_A_DAC.md), as designs in the published
 formulas of recipes.py. DESIGNS[profile][filter](fs, f, gain_db, q, ripple_db) returns the raw coefficients
-(b0, b1, b2, a0, a1, a2); q is a bandwidth in Hz for EQUALIZER_BY_BANDWIDTH. The profiles are STANDARD, TI_TAS58XX and
-TI_TAS57XX (the library's STANDARD_PROFILE, TI_TAS58XX_PROFILE and TI_TAS57XX_PROFILE). The names are the FilterType
+(b0, b1, b2, a0, a1, a2); q is a bandwidth in Hz for EQUALIZER_BY_BANDWIDTH. The profiles are STANDARD, TI_TAS58XX,
+TI_TAS57XX and TI_AIC3XXX (the library's STANDARD_PROFILE, TI_TAS58XX_PROFILE and so on). The names are the FilterType
 values without FILTER_TYPE_; PEAKING_EQ_ANALOG_MATCHED is checked with the formulas (test_library_functions.py).
 
 The notch, band pass and all pass take a bandwidth in Hz in the library; here their q is a Q and the bandwidth is
@@ -163,7 +163,10 @@ TI_TAS57XX = {
     "ALL_PASS_2": _bandwidth("mitra_allpass"),
 }
 
-DESIGNS = {"STANDARD": STANDARD, "TI_TAS58XX": TI_TAS58XX, "TI_TAS57XX": TI_TAS57XX}
+# The TAS57xx's formulas and Qs, except the equalizer by Q
+TI_AIC3XXX = {**TI_TAS57XX, "EQUALIZER_BY_Q": _rbj_peaking}
+
+DESIGNS = {"STANDARD": STANDARD, "TI_TAS58XX": TI_TAS58XX, "TI_TAS57XX": TI_TAS57XX, "TI_AIC3XXX": TI_AIC3XXX}
 
 
 def design(profile, filter_name, fs, f, gain_db, q, ripple_db):

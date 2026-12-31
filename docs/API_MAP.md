@@ -1,6 +1,6 @@
 # API map
 
-This document draws the public interface of micro-dsp 0.4.1: what each function takes, what it gives, and how the
+This document draws the public interface of micro-dsp 0.4.2: what each function takes, what it gives, and how the
 functions connect. The first three diagrams show the whole interface, and each section after them opens one part.
 Every function is described in full in [API.md](API.md). What changed since 0.1.0 is in [CHANGE_LOG.md](CHANGE_LOG.md).
 
@@ -271,13 +271,14 @@ flowchart LR
   rest["every other filter type"] --> o6["the same formula<br/>on every DAC:<br/>no field read"]
 ```
 
-The table lists the three built-in profiles and the choice each one makes for the filters that differ between DACs:
+The table lists the four built-in profiles and the choice each one makes for the filters that differ between DACs:
 
 | Profile | Equalizer by Q | Equalizer by bandwidth | Bandwidth to Q | Notch, band pass, all pass | Bass and treble shelf |
 |---|---|---|---|---|---|
 | `STANDARD_PROFILE` | RBJ | RBJ | f / bandwidth | RBJ | half gain point |
 | `TI_TAS58XX_PROFILE` | Zolzer | Zolzer | f / bandwidth | Mitra | beyond 6 dB |
 | `TI_TAS57XX_PROFILE` | Orfanidis | Zolzer | prewarped | Mitra | from 6 dB |
+| `TI_AIC3XXX_PROFILE` | RBJ | Zolzer | prewarped | Mitra | from 6 dB |
 
 A caller can define its own profile in the same way, as described in [ADDING_A_DAC.md](ADDING_A_DAC.md).
 
@@ -313,8 +314,8 @@ diagrams draw the first two:
 A format is usually a compile time constant. The numbers `pack_biquad` needs are then worked out when the program is
 built, and a `constexpr` format whose fields disagree does not compile. A format built at run time, for example from
 configuration, works the same way: its constructor works the numbers out once, and if its fields disagree, `pack_biquad`
-returns `ok` false on every call. Three formats are built in: `TI_TAS58XX_EQ_FORMAT`, `TI_TAS57XX_EQ_FORMAT` and
-`TI_TAS57XX_BASS_ENHANCER_FORMAT`.
+returns `ok` false on every call. Four formats are built in: `TI_TAS58XX_EQ_FORMAT`, `TI_TAS57XX_EQ_FORMAT`,
+`TI_TAS57XX_BASS_ENHANCER_FORMAT` and `TI_AIC32X4_EQ_FORMAT`.
 
 ## pack_biquad
 

@@ -122,10 +122,12 @@ Zolzer has t = tan(pi fb / Fs) with the bandwidth fb = f0 / Q. The biquads the m
 outputs match t = pi fb / Fs, the small-angle form without the tan, so the library uses that convention.
 
 The published, prewarped form is the same filter with a different Q. So a bandwidth on the prewarped axis is converted
-to a Q first: Q = pi f0 / (Fs tan(pi fb / Fs)), which makes t = tan(pi fb / Fs). The TAS57xx's equalizer by bandwidth
-uses this conversion: `design_biquad()` with `FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH` on `TI_TAS57XX_PROFILE`, whose
-`bandwidth_to_q` is `BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED` and whose `equalizer_by_bandwidth` is the Zolzer equalizer. Its biquads match the output of the manufacturer's tuning software for the TAS5754M
-exactly.
+to a Q first: Q = pi f0 / (Fs tan(pi fb / Fs)), which makes t = tan(pi fb / Fs). The equalizer by
+bandwidth of the TAS57xx and of the TLV320AIC3xxx uses this conversion: `design_biquad()` with
+`FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH` on `TI_TAS57XX_PROFILE` or `TI_AIC3XXX_PROFILE`, whose `bandwidth_to_q`
+is `BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED` and whose `equalizer_by_bandwidth` is the Zolzer equalizer. Its biquads match
+the output of the manufacturer's tuning software for the TAS5754M and for the TLV320AIC3xxx
+([Accuracy](#accuracy)).
 
 ## Peaking
 
@@ -280,7 +282,7 @@ A DAC profile's `ShelfRule` says when step 2 applies (the TAS58xx's is `BEYOND_6
 |---|---|---|
 | `HALF_GAIN` (`STANDARD_PROFILE`) | at every gain | never |
 | `BEYOND_6DB` (TAS58xx) | up to +-6 dB | beyond +-6 dB |
-| `FROM_6DB` (TAS57xx) | below +-6 dB | from +-6 dB |
+| `FROM_6DB` (TAS57xx, TLV320AIC3xxx) | below +-6 dB | from +-6 dB |
 
 r exists only when V > sqrt(2) (|gain| above 3.01 dB), so a rule can switch to step 2 no lower than that.
 
@@ -322,8 +324,8 @@ The RBJ cookbook LPF and HPF, with the gain applied to the numerator:
     b0 = b2 = (1 -/+ cos(w0)) / 2 / a0,  b1 = +/-2 b0,  a0 = 1 + alpha,  a1 = -2 cos(w0) / a0,  a2 = (1 - alpha) / a0
 
 Q = 1/sqrt(2) is the 2nd order Butterworth, and Q 0.5 is the 2nd order Linkwitz-Riley. Two Butterworth sections in
-series give the 4th order Linkwitz-Riley. Bessel is Q 1/sqrt(3) for the TAS58xx and 0.58 for the TAS57xx, the values
-whose biquads match the output of the manufacturer's tuning software for each DAC.
+series give the 4th order Linkwitz-Riley. Bessel is Q 1/sqrt(3) for the TAS58xx and 0.58 for the TAS57xx and
+the TLV320AIC3xxx, the values whose biquads match the output of the manufacturer's tuning software for each DAC.
 
 At the set frequency the level is 20 log10(Q): Butterworth -3.01 dB, Bessel -4.77 dB (-4.73 dB at 0.58) and
 Linkwitz-Riley -6.02 dB. Bessel's frequency is the pole frequency, not the -3 dB point.
@@ -619,10 +621,10 @@ TAS58xx manufacturer's tuning software, the library's fixed point coefficients a
 coefficients, and the response of each biquad is within 0.1 dB of the exported biquad's response or closer to the exact
 filter formula result ([Accuracy](#accuracy)).
 
-The rule applies to a side whose factors are the same power of two, as in `TI_TAS58XX_EQ_FORMAT`. The TAS57xx formats,
-whose factors differ between b0 and b1, keep each coefficient rounded on its own. A sum or a derived coefficient that
-would not fit the format also keeps each coefficient rounded on its own. That happens for a large gain far from 0 Hz,
-where one step in the sum makes no difference.
+The rule applies to a side whose factors are the same power of two, as in `TI_TAS58XX_EQ_FORMAT`. The TAS57xx formats
+and `TI_AIC32X4_EQ_FORMAT`, whose factors differ between b0 and b1, keep each coefficient rounded on its own. A sum or a
+derived coefficient that would not fit the format also keeps each coefficient rounded on its own. That happens for a
+large gain far from 0 Hz, where one step in the sum makes no difference.
 
 Packing: `pack_biquad()` works in double precision, in one path. Each coefficient is multiplied by its factor
 (+-2^k, exact) and by the format's unit, and rounded to a fixed point coefficient. The numerator's scale (below) is
@@ -663,6 +665,11 @@ conversion above, the padding and the byte order. The library's formats and thei
   EQ blocks store b0, b1 / 2, b2, -a1 / 2, -a2; the bass enhancer's sections -a1 / 2, -a2, b0 / 2, b1 / 4, b2 / 2 (the
   DSP doubles the stored values). The same packing was observed in the TAS57xx code of airplay-esp32
   ([ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas57xx-tas5754m-tas5756m)).
+- `TI_AIC32X4_EQ_FORMAT`: TLV320AIC3204 application reference guide (SLAA557), Table 2-18 and sections 5.12 and 5.13:
+  each biquad's N0, N1, N2, D1, D2 in that order, 24 bit coefficients in the first 3 of 4 registers, most significant
+  byte first, and a flat biquad's N0 is 0x7FFFFF. The exports of the manufacturer's tuning software give the rest: the
+  biquad is (N0 + 2 N1 z^-1 + N2 z^-2) / (1 - 2 D1 z^-1 - D2 z^-2), so N1 is b1 / 2, D1 is -a1 / 2 and D2 is -a2, with
+  1.0 = 2^23 - 1.
 
 Every enumeration value starts with its enumeration's name, for example `Coefficient::COEFFICIENT_B0` and
 `Endian::ENDIAN_BIG`, as ESPHome requires. Platform headers define common names as macros: `B0` in ESP-IDF's
@@ -714,7 +721,8 @@ What sets these frequencies:
   `pack_biquad()` returns `ok` false when rounding would make the filter unstable.
 - **The ratio to the sample rate.** What counts is f / Fs: 31 Hz at 96 kHz is as hard as 15.5 Hz at 48 kHz. The
   TAS58xx runs its DSP at 88.2 kHz with input of the 44.1 kHz family and at 96 kHz otherwise, about twice the
-  frequency of a 48 kHz DSP of the same format, and the TAS57xx at the input rate.
+  frequency of a 48 kHz DSP of the same format, and the TAS57xx and the TLV320AIC3204 at the
+  input rate.
 - **The settings.** The "All Settings" columns are set by the settings at the ends of the ranges: Q 20 for the peaking
   types, the shelves and the band filters (the narrowest filters, whose poles are closest to the unit circle), Q 0.1
   to 0.3 for the low pass, and mostly a gain of +-18 to +-24 dB. For example the equalizer at 96 kHz is 23 Hz in
@@ -862,6 +870,10 @@ The checks against the exports of the manufacturer's tuning software are as foll
   or closer to the exact filter formula result. Other sample rates follow the same formulas.
 - The TAS57xx formats: checked against biquads exported from the manufacturer's tuning software for the TAS5754M, byte
   for byte.
+- The TLV320AIC3xxx profile: 57 filters exported from the manufacturer's tuning software, which rounds toward zero to 16
+  bits. The profile's biquads rounded that way give every exported word. The library rounds to nearest, to 24 bits, and
+  the response of its fixed point coefficients is within 0.1 dB of the exported biquad's or closer to the exact filter
+  formula result.
 - A TAS58xx input mixer gain (9.23) is `to_fixed_word(db_to_linear(gain_db), 23)`. At -10, +8 and +18 dB, and for every
   gain from -109 dB up, it equals the value the manufacturer's tuning software outputs. At the lowest setting, -110 dB,
   the value is 0 and differs. Write the value most significant byte first. The channel volume (9.23) is the same,

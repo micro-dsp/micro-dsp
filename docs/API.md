@@ -64,7 +64,7 @@ The table describes the version macro:
 
 | Name | Value |
 |---|---|
-| `MICRO_DSP_VERSION` | a macro in `include/micro_dsp_version.h` (valid as C and C++) that holds the version as a string, for example `"0.4.1"`; it is the same as `version` in `idf_component.yml` |
+| `MICRO_DSP_VERSION` | a macro in `include/micro_dsp_version.h` (valid as C and C++) that holds the version as a string, for example `"0.4.2"`; it is the same as `version` in `idf_component.yml` |
 
 ## Types
 
@@ -87,7 +87,8 @@ alignment, the Q.
 Each filter takes one kind of width input: a Q (`q`), a bandwidth in Hz (`bandwidth_hz`), or neither. The table lists
 each `FilterType`, which of the settings it uses, what its frequency is, and the formula each profile gives. In the last
 column a single formula applies to every profile, and three formulas apply to `STANDARD_PROFILE`, `TI_TAS58XX_PROFILE`
-and `TI_TAS57XX_PROFILE` in that order. The formulas and their sources are in [FILTERS.md](FILTERS.md#conventions).
+and `TI_TAS57XX_PROFILE` in that order. `TI_AIC3XXX_PROFILE` gives the same as `TI_TAS57XX_PROFILE`, except
+`EQUALIZER_BY_Q`, which is RBJ peakingEQ. The formulas and their sources are in [FILTERS.md](FILTERS.md#conventions).
 
 | `FilterType::FILTER_TYPE_` | `gain_db` | Width | `ripple_db` | Frequency is | Formula: `STANDARD_PROFILE` / `TI_TAS58XX_PROFILE` / `TI_TAS57XX_PROFILE` |
 |---|---|---|---|---|---|
@@ -190,7 +191,8 @@ enum class ShelfRule : uint8_t {
 };
 ```
 
-`bandwidth_to_q` sets how an equalizer's bandwidth becomes a Q, because the TAS57xx measures it on the prewarped axis.
+`bandwidth_to_q` sets how an equalizer's bandwidth becomes a Q, because the TAS57xx and the
+TLV320AIC3xxx measure it on the prewarped axis.
 The notch, band pass and all pass always use Q = f / BW: that is the Mitra formulas' own definition, and the
 TAS57xx exports match it.
 
@@ -234,6 +236,7 @@ stores its coefficients, is separate from its profile: see [biquad formats](#biq
 | `STANDARD_PROFILE` | none: the industry conventions (RBJ cookbook) | `RBJ` | `RBJ` | `F_OVER_BW` | `RBJ` | `HALF_GAIN` | 1/sqrt(2) / 1/sqrt(3) / 0.5 | [FILTERS.md](FILTERS.md#how-a-dacs-filters-are-chosen) |
 | `TI_TAS58XX_PROFILE` | TAS5805M, TAS5825M | `ZOLZER` | `ZOLZER` | `F_OVER_BW` | `MITRA` | `BEYOND_6DB` | 1/sqrt(2) / 1/sqrt(3) / 0.5 | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas58xx-tas5805m-tas5825m) |
 | `TI_TAS57XX_PROFILE` | TAS5754M, TAS5756M | `ORFANIDIS` | `ZOLZER` | `PREWARPED` | `MITRA` | `FROM_6DB` | 0.707 / 0.58 / 0.5 | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas57xx-tas5754m-tas5756m) |
+| `TI_AIC3XXX_PROFILE` | TLV320AIC3204 | `RBJ` | `ZOLZER` | `PREWARPED` | `MITRA` | `FROM_6DB` | 0.707 / 0.58 / 0.5 | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204) |
 
 ### Biquad
 
@@ -386,6 +389,7 @@ filters of each tool are listed in [ADDING_A_DAC.md](ADDING_A_DAC.md).
 | TAS58xx | Peaking EQ | `PEAKING_EQ` | `q` | RBJ peakingEQ |
 | TAS57xx | EQ (Q) | `EQUALIZER_BY_Q` | `q` | Orfanidis |
 | TAS57xx | EQ (bandwidth) | `EQUALIZER_BY_BANDWIDTH` | `bandwidth_hz` | Zolzer, Q from the prewarped bandwidth |
+| TLV320AIC3xxx | EQ | `EQUALIZER_BY_BANDWIDTH` | `bandwidth_hz` | Zolzer, Q from the prewarped bandwidth |
 
 The example designs one equalizer for each of the first, second, fourth and fifth rows, at 1 kHz and +3 dB, with Q 1.4
 or a 200 Hz bandwidth:
@@ -405,9 +409,12 @@ const DesignResult d = design_biquad(48000.0, TI_TAS57XX_PROFILE, FilterType::FI
                                      {.gain_db = 3.0, .bandwidth_hz = 200.0});
 ```
 
-The two DACs differ in their equalizer by Q, not in their equalizer by bandwidth: both use the Zolzer equalizer for a
+The TAS58xx and the TAS57xx differ in their equalizer by Q, not in their equalizer by bandwidth: both use the Zolzer equalizer for a
 bandwidth. On the TAS58xx the equalizer by Q is the Zolzer equalizer too, so `b` is the same biquad as
 `EQUALIZER_BY_Q` with Q 5. On the TAS57xx the equalizer by Q is the Orfanidis equalizer.
+The TLV320AIC3xxx's equalizer by bandwidth is the same as TAS57xx's, so `d` is the same biquad on
+`TI_AIC3XXX_PROFILE`. The manufacturer's tuning software for it sets an equalizer by its bandwidth only, and the
+profile's `EQUALIZER_BY_Q` is the RBJ peaking equalizer.
 
 #### The notch, band pass and all pass
 
@@ -762,6 +769,7 @@ sources are in [FILTERS.md](FILTERS.md#biquad-formats).
 | `TI_TAS58XX_EQ_FORMAT` | TI TAS5805M, TAS5825M: the EQ biquads | 5.27, full scale (2^31 - 1) / 16; b0 b1 b2 -a1 -a2; 4 bytes, big endian |
 | `TI_TAS57XX_EQ_FORMAT` | TI TAS5754M, TAS5756M: the EQ biquads | 1.23 in the top 3 bytes of 4, big endian; b0, b1 / 2, b2, -a1 / 2, -a2 |
 | `TI_TAS57XX_BASS_ENHANCER_FORMAT` | TI TAS5754M, TAS5756M: the bass enhancer's biquads | as the EQ; in the order -a1 / 2, -a2, b0 / 2, b1 / 4, b2 / 2 |
+| `TI_AIC32X4_EQ_FORMAT` | TI TLV320AIC3204: the DAC biquads | 1.23 in the top 3 bytes of 4, big endian; b0, b1 / 2, b2, -a1 / 2, -a2 (the codec's N0, N1, N2, D1, D2) |
 
 #### Boosts on the TAS57xx
 
@@ -771,7 +779,8 @@ outputs the same scaled coefficients. The filter keeps its shape, and its level 
 large boost can be most of the boost.
 
 The caller makes the level up after the EQ, for example with the DAC's volume or a later gain stage. Alternatively, the
-caller sets the EQ by cutting rather than boosting.
+caller sets the EQ by cutting rather than boosting. `TI_AIC32X4_EQ_FORMAT` holds the same numbers, so the same applies
+to the TLV320AIC3204.
 
 ## C interface
 
@@ -811,7 +820,7 @@ The table lists each C++ name and its C twin:
 |---|---|
 | `FilterType::FILTER_TYPE_EQUALIZER_BY_Q` and the other values | `MICRO_DSP_FILTER_TYPE_EQUALIZER_BY_Q` and the other values (`micro_dsp_filter_type`, the same values) |
 | `FilterSettings` | `micro_dsp_filter_settings` (the same struct) |
-| `DacProfile`; `STANDARD_PROFILE`, `TI_TAS58XX_PROFILE`, `TI_TAS57XX_PROFILE` | `micro_dsp_dac_profile`; `micro_dsp_standard_profile`, `micro_dsp_ti_tas58xx_profile`, `micro_dsp_ti_tas57xx_profile` (`const micro_dsp_dac_profile *` handles) |
+| `DacProfile`; `STANDARD_PROFILE`, `TI_TAS58XX_PROFILE`, `TI_TAS57XX_PROFILE`, `TI_AIC3XXX_PROFILE` | `micro_dsp_dac_profile`; `micro_dsp_standard_profile`, `micro_dsp_ti_tas58xx_profile`, `micro_dsp_ti_tas57xx_profile`, `micro_dsp_ti_aic3xxx_profile` (`const micro_dsp_dac_profile *` handles) |
 | `design_biquad()` | `micro_dsp_design_biquad()` (a NULL profile is `STANDARD_PROFILE`; the settings by pointer) |
 | `bandwidth_hz_from_octaves()` | `micro_dsp_bandwidth_hz_from_octaves()` |
 | `Biquad`; `FLAT_BIQUAD` | `micro_dsp_biquad` (the same type); `micro_dsp_flat_biquad` (an `extern const micro_dsp_biquad`) |
@@ -825,7 +834,7 @@ The table lists each C++ name and its C twin:
 | `design_gain_biquad()`, `all_pass_frequency_from_delay()` | `micro_dsp_design_gain_biquad()`, `micro_dsp_all_pass_frequency_from_delay()` (`invert` and `at_frequency` are always passed) |
 | `design_linkwitz_transform()` | `micro_dsp_design_linkwitz_transform()` |
 | `calculate_gain_db()`, `search_peak_gain_db()`, `peak_search_fits()` | `micro_dsp_calculate_gain_db()`, `micro_dsp_search_peak_gain_db()`, `micro_dsp_peak_search_fits()` (the biquads as `biquads, count`; one biquad is `&b, 1`; `along` is always passed) |
-| `BiquadFormat`; `TI_TAS58XX_EQ_FORMAT`, `TI_TAS57XX_EQ_FORMAT`, `TI_TAS57XX_BASS_ENHANCER_FORMAT` | `micro_dsp_format`; `micro_dsp_ti_tas58xx_eq_format`, `micro_dsp_ti_tas57xx_eq_format`, `micro_dsp_ti_tas57xx_bass_enhancer_format` (`const micro_dsp_format *` handles) |
+| `BiquadFormat`; `TI_TAS58XX_EQ_FORMAT`, `TI_TAS57XX_EQ_FORMAT`, `TI_TAS57XX_BASS_ENHANCER_FORMAT`, `TI_AIC32X4_EQ_FORMAT` | `micro_dsp_format`; `micro_dsp_ti_tas58xx_eq_format`, `micro_dsp_ti_tas57xx_eq_format`, `micro_dsp_ti_tas57xx_bass_enhancer_format`, `micro_dsp_ti_aic32x4_eq_format` (`const micro_dsp_format *` handles) |
 | `MAX_PACKED_BIQUAD_BYTES` | `MICRO_DSP_MAX_PACKED_BIQUAD_BYTES` (an enum, so a constant in C) |
 | `pack_biquad()` | `micro_dsp_pack_biquad()` (the buffer as `out, out_size`) |
 
@@ -854,7 +863,7 @@ profiles, can leave the rest out to save flash. The table lists the defines:
 | `MICRO_DSP_SELECTED_PROFILES` | builds only the formulas the profiles selected with `MICRO_DSP_WITH_PROFILE_<PROFILE>` use |
 | `MICRO_DSP_WITH_PROFILE_<PROFILE>` | with `MICRO_DSP_SELECTED_PROFILES`, builds for this profile; `<PROFILE>` is the profile's name without `_PROFILE`, for example `MICRO_DSP_WITH_PROFILE_TI_TAS58XX` |
 | `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` | builds `pack_biquad()` for `TI_TAS58XX_EQ_FORMAT` only |
-| `MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ` | builds `pack_biquad()` for every format, also when `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` is defined |
+| `MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, `MICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ` | builds `pack_biquad()` for every format, also when `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` is defined |
 
 The two selections combine: the build holds the formulas that the selected filter types use on the selected profiles.
 Without `MICRO_DSP_SELECTED_FILTER_TYPES` every filter type is selected, and without `MICRO_DSP_SELECTED_PROFILES`
@@ -866,7 +875,8 @@ selected profiles.
 The format defines work on their own. Without them, `pack_biquad()` takes any format. With
 `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ`, it takes `TI_TAS58XX_EQ_FORMAT` only, and the bytes it writes are the same. Pass
 the constant itself: a copy of it, or any other format, gives `ok` false. A component for the TAS57xx defines
-`MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, so a firmware that holds both components packs for both DACs. On an ESP32
+`MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, and one for the TLV320AIC3204 `MICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ`, so a
+firmware that also holds a TAS58xx component packs for both DACs. On an ESP32
 (ESP-IDF 6.1.1, `-Os`) `pack_biquad()` is 1,715 bytes, and 1,550 bytes built for `TI_TAS58XX_EQ_FORMAT` only.
 
 For example, an ESPHome TAS58xx component that offers the equalizer by Q and the low and high pass builds the Zolzer

@@ -173,7 +173,8 @@ MICRO_DSP_ALWAYS_INLINE PackResult pack(const BiquadFormat &format, const Biquad
 }  // namespace
 
 PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept {
-#if defined(MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ) && !defined(MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ)
+#if defined(MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ) && !defined(MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ) && \
+    !defined(MICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ)
   // The only format built: the compiler knows its fields, so the code is smaller; see docs/API.md#build-options
   if (&format != &TI_TAS58XX_EQ_FORMAT)
     return {1.0, 0, false};

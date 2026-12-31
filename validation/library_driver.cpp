@@ -3,13 +3,14 @@
 
 // Runs micro-dsp's design_biquad(FilterType, ...) for every FilterType in every DAC profile, the design code of every
 // formula (internal::design_formula), design_linkwitz_transform, all_pass_frequency_from_delay, design_gain_biquad,
-// db_to_linear, q_from_octaves, bandwidth_hz_from_octaves, to_fixed_word and calculate_gain_db, over grids, and
-// prints JSON for the tests to check against the formulas of reference/ (reference/library.py builds and runs it).
+// db_to_linear, q_from_octaves, bandwidth_hz_from_octaves, to_fixed_word, pack_biquad and calculate_gain_db, over
+// grids, and prints JSON for the tests to check against the formulas of reference/ (reference/library.py builds and runs it).
 #include <cstdio>
 #include <initializer_list>
 
 #include "design_internal.h"
 #include "micro_dsp.h"
+#include "micro_dsp_formats.h"
 
 using namespace micro_dsp;
 using micro_dsp::internal::FilterFormula;
@@ -53,13 +54,14 @@ static const double RATES[] = {32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 1920
 
 // design_biquad() for a FILTERS entry. The grid's q is a Q: for the filters that take a bandwidth it is passed as the
 // bandwidth in Hz f / q (the equalizer by bandwidth is printed with that bandwidth as its q)
-static Biquad dac_design(int f, double fs, double freq, double gain, double q, const DacProfile &dac, double ripple) {
+static DesignResult dac_design(int f, double fs, double freq, double gain, double q, const DacProfile &dac,
+                               double ripple) {
   FilterSettings s{.gain_db = gain, .ripple_db = ripple};
   if (FILTERS[f].width == Width::Q)
     s.q = q;
   else if (FILTERS[f].width == Width::BANDWIDTH)
     s.bandwidth_hz = freq / q;
-  return design_biquad(fs, dac, FILTERS[f].type, freq, s).biquad;
+  return design_biquad(fs, dac, FILTERS[f].type, freq, s);
 }
 
 // FilterFormula (src/design_internal.h) in its enumeration order, without the FILTER_FORMULA_ prefix
@@ -93,7 +95,10 @@ static void print(const char *json_case, const Biquad &b) {
 
 int main() {
   struct Profile { const char *name; const DacProfile *dac; } profiles[] = {
-      {"STANDARD", &STANDARD_PROFILE}, {"TI_TAS58XX", &TI_TAS58XX_PROFILE}, {"TI_TAS57XX", &TI_TAS57XX_PROFILE}};
+      {"STANDARD", &STANDARD_PROFILE},
+      {"TI_TAS58XX", &TI_TAS58XX_PROFILE},
+      {"TI_TAS57XX", &TI_TAS57XX_PROFILE},
+      {"TI_AIC3XXX", &TI_AIC3XXX_PROFILE}};
   char text[320];
   std::printf("{\"library\": \"%s\", \"cases\": [\n", MICRO_DSP_VERSION);
   for (const Profile &p : profiles)
@@ -108,7 +113,7 @@ int main() {
                             "\"profile\": \"%s\", \"filter\": \"%s\", \"fs\": %.17g, \"frequency_hz\": %.17g, "
                             "\"gain_db\": %.17g, \"q\": %.17g, \"ripple_db\": 0.5",
                             p.name, FILTERS[f].name, fs, freq, gain, value);
-              print(text, dac_design(f, fs, freq, gain, q, *p.dac, 0.5));
+              print(text, dac_design(f, fs, freq, gain, q, *p.dac, 0.5).biquad);
             }
   for (double fs : RATES)
     for (double f0 : {30.0, 50.0, 80.0})
@@ -190,6 +195,42 @@ int main() {
                       static_cast<long>(to_fixed_word(value, static_cast<uint8_t>(bits), scale)));
         row(text);
       }
+  close_list();
+  // Every FilterType in each format, designed by its DAC's profile (an impossible input is left out): [format, profile,
+  // filter, fs, frequency_hz, gain_db, q, ripple_db, ok, numerator_scale, the bytes in hexadecimal]
+  open_list("pack_biquad");
+  const struct {
+    const char *name;
+    const BiquadFormat *format;
+    const char *profile_name;
+    const DacProfile *dac;
+  } formats[] = {
+      {"TI_TAS58XX_EQ_FORMAT", &TI_TAS58XX_EQ_FORMAT, "TI_TAS58XX", &TI_TAS58XX_PROFILE},
+      {"TI_TAS57XX_EQ_FORMAT", &TI_TAS57XX_EQ_FORMAT, "TI_TAS57XX", &TI_TAS57XX_PROFILE},
+      {"TI_TAS57XX_BASS_ENHANCER_FORMAT", &TI_TAS57XX_BASS_ENHANCER_FORMAT, "TI_TAS57XX", &TI_TAS57XX_PROFILE},
+      {"TI_AIC32X4_EQ_FORMAT", &TI_AIC32X4_EQ_FORMAT, "TI_AIC3XXX", &TI_AIC3XXX_PROFILE},
+  };
+  for (const auto &p : formats)
+    for (int f = 0; f < FILTER_COUNT; f++)
+      for (double fs : {48000.0, 88200.0, 96000.0})
+        for (double freq : {5.0, 47.0, 333.3, 1000.0, 5300.0, 20000.0})
+          for (double gain : {-24.0, -5.9, 3.1, 24.0})
+            for (double q : {0.6, 1.3, 20.0}) {
+              const DesignResult d = dac_design(f, fs, freq, gain, q, *p.dac, 0.5);
+              if (!d.ok)
+                continue;
+              uint8_t bytes[MAX_PACKED_BIQUAD_BYTES];
+              const PackResult packed = pack_biquad(*p.format, d.biquad, bytes);
+              char hex[2 * MAX_PACKED_BIQUAD_BYTES + 1] = "";
+              for (int i = 0; i < packed.bytes_written; i++)
+                std::snprintf(hex + 2 * i, 3, "%02x", bytes[i]);
+              const double value = FILTERS[f].type == FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH ? freq / q : q;
+              std::snprintf(text, sizeof text,
+                            "\"%s\", \"%s\", \"%s\", %.17g, %.17g, %.17g, %.17g, 0.5, %s, %.17g, \"%s\"", p.name,
+                            p.profile_name, FILTERS[f].name, fs, freq, gain, value, packed.ok ? "true" : "false",
+                            packed.numerator_scale, hex);
+              row(text);
+            }
   close_list();
   // chains of biquads and their gain at frequencies from 10 Hz to Nyquist: [fs, [biquads], [[frequency, gain_db]]].
   // No chain reaches the -200 dB floor (its rule is micro-dsp's own test), so none has a pass filter at its stop band

@@ -37,7 +37,7 @@ def within_limits(ours, library):
 def impossible(case):
     """The library's documented impossible inputs that occur in the grid."""
     profile, name, fs, f, q = case["profile"], case["filter"], case["fs"], case["frequency_hz"], case["q"]
-    mitra = profile in ("TI_TAS58XX", "TI_TAS57XX")
+    mitra = profile in ("TI_TAS58XX", "TI_TAS57XX", "TI_AIC3XXX")
     if mitra and name in ("NOTCH", "BAND_PASS", "ALL_PASS_2"):
         bandwidth = f / q
         if bandwidth >= fs / 2:  # half bandwidth of 90 degrees or more
@@ -46,7 +46,7 @@ def impossible(case):
             return True  # the centred band pass reaches below 0 Hz or above Nyquist
     if profile == "TI_TAS57XX" and name == "EQUALIZER_BY_Q" and f / q >= fs / 2:
         return True  # 3 dB peaking: bandwidth w0 / Q of pi or more
-    if profile == "TI_TAS57XX" and name == "EQUALIZER_BY_BANDWIDTH" and q >= fs / 2:
+    if profile in ("TI_TAS57XX", "TI_AIC3XXX") and name == "EQUALIZER_BY_BANDWIDTH" and q >= fs / 2:
         return True  # prewarped bandwidth: tan(pi BW / fs) needs BW below fs / 2
     return False
 

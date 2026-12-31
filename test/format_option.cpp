@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
   const bool every_format = std::atoi(argv[1]) != 0;
   const BiquadFormat copy = TI_TAS58XX_EQ_FORMAT;
   const BiquadFormat *const formats[] = {&TI_TAS58XX_EQ_FORMAT, &TI_TAS57XX_EQ_FORMAT, &TI_TAS57XX_BASS_ENHANCER_FORMAT,
-                                         &copy};
+                                         &TI_AIC32X4_EQ_FORMAT, &copy};
   std::mt19937 random(1);
   std::uniform_real_distribution<double> value(-18.0, 18.0), pole(-1.05, 1.05);  // some do not fit, some are unstable
   int wrong = 0, packed = 0, scaled = 0, refused = 0;

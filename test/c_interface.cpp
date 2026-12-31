@@ -27,12 +27,12 @@ micro_dsp_pack_result c_dsp(int format, int profile, int type, double frequency,
 
 using micro_dsp::FilterType;
 
-static const micro_dsp::DacProfile *const PROFILES[3] = {&micro_dsp::STANDARD_PROFILE, &micro_dsp::TI_TAS58XX_PROFILE,
-                                                          &micro_dsp::TI_TAS57XX_PROFILE};
+static const micro_dsp::DacProfile *const PROFILES[4] = {&micro_dsp::STANDARD_PROFILE, &micro_dsp::TI_TAS58XX_PROFILE,
+                                                          &micro_dsp::TI_TAS57XX_PROFILE, &micro_dsp::TI_AIC3XXX_PROFILE};
 
 int main() {
   long compared = 0, different = 0;
-  for (int profile = 0; profile < 3; profile++)
+  for (int profile = 0; profile < 4; profile++)
     for (int type = 0; type <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); type++)
       for (const double fs : {32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0})
         for (double f = 20.0; f < 20000.0; f *= 1.31)
@@ -74,9 +74,9 @@ int main() {
     }
 
   // the DSP layer: every filter type, each format, from C against C++
-  const micro_dsp::BiquadFormat *formats[3] = {&micro_dsp::TI_TAS58XX_EQ_FORMAT, &micro_dsp::TI_TAS57XX_EQ_FORMAT,
-                                               &micro_dsp::TI_TAS57XX_BASS_ENHANCER_FORMAT};
-  for (int format = 0; format < 3; format++)
+  const micro_dsp::BiquadFormat *formats[4] = {&micro_dsp::TI_TAS58XX_EQ_FORMAT, &micro_dsp::TI_TAS57XX_EQ_FORMAT,
+                                               &micro_dsp::TI_TAS57XX_BASS_ENHANCER_FORMAT, &micro_dsp::TI_AIC32X4_EQ_FORMAT};
+  for (int format = 0; format < 4; format++)
     for (int type = 0; type <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); type++)
       for (double f = 20.0; f < 20000.0; f *= 1.9)
         for (int g = -24; g <= 24; g += 8)
@@ -105,9 +105,10 @@ int main() {
     different += ok ? 0 : 1;
   };
   check(micro_dsp_standard_profile == &micro_dsp::STANDARD_PROFILE && micro_dsp_ti_tas58xx_profile == &micro_dsp::TI_TAS58XX_PROFILE &&
-        micro_dsp_ti_tas57xx_profile == &micro_dsp::TI_TAS57XX_PROFILE);
+        micro_dsp_ti_tas57xx_profile == &micro_dsp::TI_TAS57XX_PROFILE && micro_dsp_ti_aic3xxx_profile == &micro_dsp::TI_AIC3XXX_PROFILE);
   check(micro_dsp_ti_tas58xx_eq_format == &micro_dsp::TI_TAS58XX_EQ_FORMAT && micro_dsp_ti_tas57xx_eq_format == &micro_dsp::TI_TAS57XX_EQ_FORMAT &&
-        micro_dsp_ti_tas57xx_bass_enhancer_format == &micro_dsp::TI_TAS57XX_BASS_ENHANCER_FORMAT);
+        micro_dsp_ti_tas57xx_bass_enhancer_format == &micro_dsp::TI_TAS57XX_BASS_ENHANCER_FORMAT &&
+        micro_dsp_ti_aic32x4_eq_format == &micro_dsp::TI_AIC32X4_EQ_FORMAT);
   // an enum value out of range is refused, never taken as another value (257 is the second type after a uint8_t cast)
   for (const int bad : {-1, 24, 257, 1000}) {
     const micro_dsp_filter_settings eq = {1.0, 1.0, 0.0, 0.5};

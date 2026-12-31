@@ -15,12 +15,16 @@ The docs use these terms:
 - **packed biquad**: a biquad in the bytes a DSP's coefficient memory holds, made by `pack_biquad()`.
 - **exported biquad**: a biquad output by a manufacturer's tuning software.
 
-The library designs biquads that match the output of the manufacturer's tuning software for two TI DAC families and can
+The library designs biquads that match the output of the manufacturer's tuning software for three TI DAC families and can
 also design biquads according to industry standard filter formulas (RBJ cookbook). For the TAS58xx (TAS5805M, TAS5825M),
 using 61 biquads exported from the manufacturer's tuning software, the packed biquads are within 1 LSB of the exported
 biquad values, and the response of each biquad is within 0.1 dB of the exported biquad's response or closer to the exact
 filter formula result ([Fixed point](docs/FILTERS.md#fixed-point)). For the TAS57xx (TAS5754M, TAS5756M), the packed
-biquads match the biquads exported from the manufacturer's tuning software for the TAS5754M byte for byte.
+biquads match the biquads exported from the manufacturer's tuning software for the TAS5754M byte for byte. For the
+TLV320AIC3xxx codecs (TLV320AIC3204), the profile gives identical coefficients, in the 16 bits the manufacturer's tuning
+software exports, for the equalizer set by bandwidth, the bass and treble shelves, the 1st order Butterworth low and high
+pass, the 2nd order low and high pass (variable Q, Butterworth, Linkwitz-Riley and Bessel), the notch and the 2nd order
+all pass ([details](docs/ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)).
 
 Where to read more:
 
@@ -112,6 +116,7 @@ which `tools/find_conventions` can determine using biquads exported from the man
 | `STANDARD_PROFILE` | industry conventions (RBJ cookbook) |
 | `TI_TAS58XX_PROFILE` | TI TAS5805M, TAS5825M |
 | `TI_TAS57XX_PROFILE` | TI TAS5754M, TAS5756M |
+| `TI_AIC3XXX_PROFILE` | TI TLV320AIC3204 |
 
 ### Filter types
 
@@ -125,7 +130,7 @@ false for every filter type.
 | `FilterType::FILTER_TYPE_` | Gain | Width | Notes |
 |---|---|---|---|
 | `EQUALIZER_BY_Q` | yes | `q` | the profile picks the formula: Zolzer *DAFX* peak filter ("Equalizer (Q Factor)" in the manufacturer's tuning software for TAS58xx), Orfanidis peaking filter with Q measured 3 dB back from the peak ("EQ (Q)" for TAS57xx), or the RBJ cookbook peakingEQ |
-| `EQUALIZER_BY_BANDWIDTH` | yes | `bandwidth_hz` | the profile picks the formula and how the bandwidth becomes a Q ("Equalizer (Bandwidth)" for TAS58xx, "EQ (bandwidth)" for TAS57xx) |
+| `EQUALIZER_BY_BANDWIDTH` | yes | `bandwidth_hz` | the profile picks the formula and how the bandwidth becomes a Q ("Equalizer (Bandwidth)" for TAS58xx, "EQ (bandwidth)" for TAS57xx, "EQ" for TLV320AIC3xxx) |
 | `PEAKING_EQ` | yes | `q` | RBJ cookbook peakingEQ ("Peaking EQ" for TAS58xx) |
 | `PEAKING_EQ_ANALOG_MATCHED` | yes | `q` | Q as `PEAKING_EQ`; the response of the RBJ analog peak up to Nyquist (Orfanidis 1997), a cut the exact inverse of the boost; never further from the analog filter than `PEAKING_EQ`, and much closer for a centre above 4 kHz at 48 kHz |
 | `BASS_SHELF`, `TREBLE_SHELF` | yes | none | RBJ cookbook shelf at Q 1/sqrt(2); the profile's shelf rule says where the frequency is: the half gain point, or the point 3 dB short of the full gain beyond +-6 dB ("Bass Shelf" / "Treble Shelf" in the manufacturer's tuning software for TAS58xx) |
@@ -185,7 +190,7 @@ const PackResult r = pack_biquad(TI_TAS58XX_EQ_FORMAT, d.biquad, bytes);  // r.b
 ```
 
 The table below lists the biquad formats `pack_biquad()` takes and, for each one, the DSP and the biquads it is for.
-The TAS57xx stores b0 in 1.23 (-1 to just under 1), so every boost is scaled down to fit and its level drops by
+The TAS57xx and the TLV320AIC3204 store b0 in 1.23 (-1 to just under 1), so every boost is scaled down to fit and its level drops by
 `numerator_scale`. The caller makes the level up after the EQ, with the DAC's volume or a later gain stage, or sets the
 EQ by cutting rather than boosting ([details](docs/API.md#boosts-on-the-tas57xx)). In 5.27 the gains that fit each type
 without scaling are listed in [FILTERS.md](docs/FILTERS.md#gains-that-fit-without-scaling). The arguments are described
@@ -196,6 +201,7 @@ in [pack_biquad](docs/API.md#pack_biquad), and its diagram is in [API_MAP](docs/
 | `TI_TAS58XX_EQ_FORMAT` | TI TAS5805M, TAS5825M: the EQ biquads |
 | `TI_TAS57XX_EQ_FORMAT` | TI TAS5754M, TAS5756M: the EQ biquads |
 | `TI_TAS57XX_BASS_ENHANCER_FORMAT` | TI TAS5754M, TAS5756M: the bass enhancer's biquads |
+| `TI_AIC32X4_EQ_FORMAT` | TI TLV320AIC3204: the DAC biquads |
 
 ### Coefficients that do not fit
 
@@ -324,10 +330,10 @@ const DesignResult align = design_biquad(96000.0, STANDARD_PROFILE, FilterType::
 
 - ESP-IDF: add it from the ESP Component Registry
   ([micro-dsp/micro-dsp](https://components.espressif.com/components/micro-dsp/micro-dsp)) with
-  `idf.py add-dependency "micro-dsp/micro-dsp^0.4.1"`, which adds it to the project's `idf_component.yml`, or copy it
+  `idf.py add-dependency "micro-dsp/micro-dsp^0.4.2"`, which adds it to the project's `idf_component.yml`, or copy it
   into the project's `components/` folder; it is tested with ESP-IDF 5.5.4 and 6.1.1 and needs 5.5.4 or later.
 - ESPHome (ESP-IDF framework): in the external component's `__init__.py`, call
-  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.4.1")` from `esphome.components.esp32`.
+  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.4.2")` from `esphome.components.esp32`.
 - PlatformIO, any framework including Arduino: add it to `lib_deps` (`library.json`); it builds with C++20, and the code
   that includes it needs C++20 too (`build_unflags = -std=gnu++17`, `build_flags = -std=gnu++20`).
 - Other builds: compile `src/micro_dsp.cpp` and `src/micro_dsp_response.cpp` with `include/` on the include path
@@ -473,7 +479,7 @@ validation/run.sh
 ```
 
 The first run makes its own Python environment. The run succeeds when its last line reports only passed checks (for
-example `472 passed`) and the exit status is 0. A failing check is listed as `FAILED` with the first designs that differ
+example `591 passed`) and the exit status is 0. A failing check is listed as `FAILED` with the first designs that differ
 from the formula, and the exit status is 1. The validation is described, and the results are explained, in
 [docs/VALIDATION.md](docs/VALIDATION.md).
 

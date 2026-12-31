@@ -168,6 +168,19 @@ inline constexpr DacProfile TI_TAS57XX_PROFILE{
     .q_linkwitz_riley = 0.5,
 };
 
+/// TI TLV320AIC3xxx codecs, each filter's source; see docs/ADDING_A_DAC.md
+inline constexpr DacProfile TI_AIC3XXX_PROFILE{
+    .name = "TI TLV320AIC3xxx (TLV320AIC3204)",
+    .equalizer_by_q = EqualizerFormula::EQUALIZER_FORMULA_RBJ,
+    .equalizer_by_bandwidth = EqualizerFormula::EQUALIZER_FORMULA_ZOLZER,
+    .bandwidth_to_q = BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED,
+    .band_formula = BandFormula::BAND_FORMULA_MITRA,
+    .shelf_rule = ShelfRule::SHELF_RULE_FROM_6DB,
+    .q_butterworth = 0.707,
+    .q_bessel = 0.58,
+    .q_linkwitz_riley = 0.5,
+};
+
 /// Designs one FilterType with the profile's conventions, matching the manufacturer's tuning software for that DAC;
 /// see docs/API.md#design_biquad
 DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType type, double frequency,
