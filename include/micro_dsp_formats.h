@@ -221,12 +221,30 @@ inline PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, 
   return pack_biquad(format, biquad, ASign::A_SIGN_STANDARD, out);
 }
 
+/// pack_biquad() with the format named in the call, for the formats below: the code the format does not use is left
+/// out; pack_biquad<TI_TAS58XX_EQ_FORMAT>(biquad, out); see docs/API.md#pack_biquad
+template<const BiquadFormat &FORMAT>
+PackResult pack_biquad(const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept;
+template<const BiquadFormat &FORMAT> PackResult pack_biquad(const Biquad &biquad, std::span<uint8_t> out) noexcept {
+  return pack_biquad<FORMAT>(biquad, ASign::A_SIGN_STANDARD, out);
+}
+
 // ---- Texas Instruments DACs ----
+
+// The names in the formats below: a constant each, so a firmware holds only those of the formats it uses
+namespace internal {
+inline constexpr char TAS58XX_FAMILY[] = "TI TAS58xx (TAS5805M, TAS5825M)";
+inline constexpr char TAS57XX_FAMILY[] = "TI TAS57xx (TAS5754M, TAS5756M)";
+inline constexpr char AIC32X4_FAMILY[] = "TI TLV320AIC32x4 (TLV320AIC3204)";
+inline constexpr char EQ_BLOCK[] = "EQ";
+inline constexpr char BASS_ENHANCER_BLOCK[] = "bass enhancer";
+inline constexpr char DAC_BIQUADS_BLOCK[] = "DAC biquads";
+}  // namespace internal
 
 // TAS5805M, TAS5825M: 5.27, b0 b1 b2 -a1 -a2, 4 bytes big endian, 1.0 = (2^31 - 1) / 16
 inline constexpr BiquadFormat TI_TAS58XX_EQ_FORMAT{
-    "TI TAS58xx (TAS5805M, TAS5825M)",
-    "EQ",
+    internal::TAS58XX_FAMILY,
+    internal::EQ_BLOCK,
     5,
     27,
     Scale::SCALE_FULL_SCALE,
@@ -240,8 +258,8 @@ inline constexpr BiquadFormat TI_TAS58XX_EQ_FORMAT{
 
 // TAS5754M, TAS5756M: 1.23 in the top 3 of 4 bytes, big endian; b0, b1 / 2, b2, -a1 / 2, -a2
 inline constexpr BiquadFormat TI_TAS57XX_EQ_FORMAT{
-    "TI TAS57xx (TAS5754M, TAS5756M)",
-    "EQ",
+    internal::TAS57XX_FAMILY,
+    internal::EQ_BLOCK,
     1,
     23,
     Scale::SCALE_FULL_SCALE,
@@ -255,8 +273,8 @@ inline constexpr BiquadFormat TI_TAS57XX_EQ_FORMAT{
 
 // TAS5754M, TAS5756M bass enhancer: as the EQ, stored -a1 / 2, -a2, b0 / 2, b1 / 4, b2 / 2 (the DSP doubles them)
 inline constexpr BiquadFormat TI_TAS57XX_BASS_ENHANCER_FORMAT{
-    "TI TAS57xx (TAS5754M, TAS5756M)",
-    "bass enhancer",
+    internal::TAS57XX_FAMILY,
+    internal::BASS_ENHANCER_BLOCK,
     1,
     23,
     Scale::SCALE_FULL_SCALE,
@@ -271,8 +289,8 @@ inline constexpr BiquadFormat TI_TAS57XX_BASS_ENHANCER_FORMAT{
 // TLV320AIC3204 DAC biquads (TI SLAA557): 1.23 in the top 3 of 4 registers, big endian; N0, N1, N2, D1, D2 are
 // b0, b1 / 2, b2, -a1 / 2, -a2
 inline constexpr BiquadFormat TI_AIC32X4_EQ_FORMAT{
-    "TI TLV320AIC32x4 (TLV320AIC3204)",
-    "DAC biquads",
+    internal::AIC32X4_FAMILY,
+    internal::DAC_BIQUADS_BLOCK,
     1,
     23,
     Scale::SCALE_FULL_SCALE,

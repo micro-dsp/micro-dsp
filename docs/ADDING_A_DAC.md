@@ -294,6 +294,10 @@ A pull request that adds a DAC includes the following:
 
 - The biquad format constants (one per processing block), in `include/micro_dsp_formats.h`, with a source comment above
   each: the datasheet or application note, and the section, for every fact of the biquad format.
+- The names of the DAC family and of its processing blocks, as constants beside the others in the same file: a firmware
+  then holds only the names of the formats it uses.
+- For each biquad format, a `template PackResult pack_biquad<...>` line at the end of `src/micro_dsp_formats.cpp`, so a
+  caller can name the format in the call ([pack_biquad](API.md#pack_biquad)), and the format in `test/named_format.cpp`.
 - The `DacProfile` constant, in `include/micro_dsp.h`, and its table in this file. The table gives, for each filter,
   the filter of the manufacturer's tuning software, the `FilterType`, the formula, the width and the source. It names the software
   and the version the coefficients come from, and the reference implementation if one is used.

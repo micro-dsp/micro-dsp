@@ -6,12 +6,18 @@ the interface as it is and do not mention earlier names.
 
 ## 0.4.2 (from 0.4.1)
 
-No change is needed in a caller's code.
+A caller's code builds and gives the same results without a change. A firmware that defines
+`MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` names the format in the call instead, to keep `pack_biquad()` as small as in 0.4.1.
 
 - `TI_AIC3XXX_PROFILE` and `TI_AIC32X4_EQ_FORMAT`: the TI TLV320AIC3204 codec's DAC biquads
   ([ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)), with the C handles
-  `micro_dsp_ti_aic3xxx_profile` and `micro_dsp_ti_aic32x4_eq_format`, and the build options
-  `MICRO_DSP_WITH_PROFILE_TI_AIC3XXX` and `MICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ`.
+  `micro_dsp_ti_aic3xxx_profile` and `micro_dsp_ti_aic32x4_eq_format`, and the build option
+  `MICRO_DSP_WITH_PROFILE_TI_AIC3XXX`.
+- `pack_biquad<TI_TAS58XX_EQ_FORMAT>(biquad, bytes)`: the biquad format named in the call, for each built-in format. The
+  bytes are the same and the code is smaller ([pack_biquad](API.md#pack_biquad)). It replaces the build options
+  `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` and `MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, which now have no effect.
+- A build that selects its filter types without `EQUALIZER_BY_BANDWIDTH` also leaves out the conversion of a bandwidth to
+  a Q, about 300 bytes.
 - The Python validation checks the bytes that `pack_biquad()` writes in every biquad format
   ([VALIDATION.md](VALIDATION.md#what-it-checks)).
 

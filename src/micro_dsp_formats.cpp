@@ -45,7 +45,7 @@ struct Words {
 };
 
 // The format's largest word and its unit (the word for 1.0) for rounding; see docs/API.md#scale
-Words words_of(const BiquadFormat &format) {
+MICRO_DSP_ALWAYS_INLINE Words words_of(const BiquadFormat &format) {
   const FormatConstants &k = format.constants;
   const double largest = static_cast<double>(static_cast<int32_t>(k.largest));  // below 2^31
   const double unit =
@@ -62,7 +62,7 @@ MICRO_DSP_NOINLINE bool round_to_word(double x, const Words &w, int32_t &word) {
 }
 
 // The factors b0, b1, b2 are multiplied by so the largest is the largest word
-double numerator_fit(const BiquadFormat &format, const Words &w, const double (&stored)[5]) {
+MICRO_DSP_ALWAYS_INLINE double numerator_fit(const BiquadFormat &format, const Words &w, const double (&stored)[5]) {
   const FormatConstants &k = format.constants;
   if (format.overflow != Overflow::OVERFLOW_SCALE_NUMERATOR)
     return 1.0;
@@ -86,8 +86,8 @@ MICRO_DSP_NOINLINE void derive_word(double target, int64_t others, const Words &
 }
 
 // Adjusts a1 and b1 so the rounded words keep the design's gain at 0 Hz; see docs/FILTERS.md#fixed-point
-void keep_sums(const BiquadFormat &format, const Biquad &biquad, ASign form, double fit, const Words &w,
-               int32_t (&words)[5]) {
+MICRO_DSP_ALWAYS_INLINE void keep_sums(const BiquadFormat &format, const Biquad &biquad, ASign form, double fit,
+                                       const Words &w, int32_t (&words)[5]) {
   const FormatConstants &k = format.constants;
   const double a_factor = internal::coefficient_of(format.multiply_by, Coefficient::COEFFICIENT_A1);
   const double b_factor = internal::coefficient_of(format.multiply_by, Coefficient::COEFFICIENT_B0);
@@ -108,13 +108,14 @@ void keep_sums(const BiquadFormat &format, const Biquad &biquad, ASign form, dou
 }
 
 // The plain coefficient: words[position] times 1 / its factor (exact, as the factor is a power of two)
-MICRO_DSP_NOINLINE double plain_coefficient(const FormatConstants &k, const int32_t (&words)[5], uint8_t position) {
+MICRO_DSP_ALWAYS_INLINE double plain_coefficient(const FormatConstants &k, const int32_t (&words)[5],
+                                                 uint8_t position) {
   const double inverse = power_of_two(-k.factor_power[position], (k.negative_mask >> position) & 1);
   return static_cast<double>(words[position]) * inverse;
 }
 
 // Is rounded filter stable: |a2| < 1 and |a1| < 1 + a2 on the plain a1, a2
-bool stable(const BiquadFormat &format, const Words &w, const int32_t (&words)[5]) {
+MICRO_DSP_ALWAYS_INLINE bool stable(const BiquadFormat &format, const Words &w, const int32_t (&words)[5]) {
   const FormatConstants &k = format.constants;
   const double a1 = plain_coefficient(k, words, k.a1_position);
   const double a2 = plain_coefficient(k, words, k.a2_position);
@@ -122,7 +123,7 @@ bool stable(const BiquadFormat &format, const Words &w, const int32_t (&words)[5
 }
 
 // The bytes: each word's number, most significant byte first in big endian, and 0 in the padding
-void write_bytes(const BiquadFormat &format, const int32_t (&words)[5], uint8_t *out) {
+MICRO_DSP_ALWAYS_INLINE void write_bytes(const BiquadFormat &format, const int32_t (&words)[5], uint8_t *out) {
   const FormatConstants &k = format.constants;
   const unsigned length = format.coefficient_length_bytes;
   for (unsigned i = 0; i < 5; i++) {
@@ -173,15 +174,17 @@ MICRO_DSP_ALWAYS_INLINE PackResult pack(const BiquadFormat &format, const Biquad
 }  // namespace
 
 PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept {
-#if defined(MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ) && !defined(MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ) && \
-    !defined(MICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ)
-  // The only format built: the compiler knows its fields, so the code is smaller; see docs/API.md#build-options
-  if (&format != &TI_TAS58XX_EQ_FORMAT)
-    return {1.0, 0, false};
-  return pack(TI_TAS58XX_EQ_FORMAT, biquad, form, out);
-#else
   return pack(format, biquad, form, out);
-#endif
 }
+
+// The compiler knows FORMAT, so it leaves out what that format does not use; one line below for each format
+template<const BiquadFormat &FORMAT>
+PackResult pack_biquad(const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept {
+  return pack(FORMAT, biquad, form, out);
+}
+template PackResult pack_biquad<TI_TAS58XX_EQ_FORMAT>(const Biquad &, ASign, std::span<uint8_t>) noexcept;
+template PackResult pack_biquad<TI_TAS57XX_EQ_FORMAT>(const Biquad &, ASign, std::span<uint8_t>) noexcept;
+template PackResult pack_biquad<TI_TAS57XX_BASS_ENHANCER_FORMAT>(const Biquad &, ASign, std::span<uint8_t>) noexcept;
+template PackResult pack_biquad<TI_AIC32X4_EQ_FORMAT>(const Biquad &, ASign, std::span<uint8_t>) noexcept;
 
 }  // namespace micro_dsp

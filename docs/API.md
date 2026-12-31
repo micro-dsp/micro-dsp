@@ -730,6 +730,10 @@ given, whatever designed it.
 ```cpp
 PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, std::span<uint8_t> out) noexcept;
 PackResult pack_biquad(const BiquadFormat &format, const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept;
+
+template<const BiquadFormat &FORMAT> PackResult pack_biquad(const Biquad &biquad, std::span<uint8_t> out) noexcept;
+template<const BiquadFormat &FORMAT>
+PackResult pack_biquad(const Biquad &biquad, ASign form, std::span<uint8_t> out) noexcept;
 ```
 
 `pack_biquad()` converts a biquad into the bytes the format describes: it applies `multiply_by`, converts to fixed
@@ -743,7 +747,6 @@ the biquad, then, in the second form, the sign, then the output buffer.
 
 `pack_biquad()` returns `ok` false and writes nothing when:
 
-- the build leaves the format out ([build options](#build-options));
 - `out` is shorter than the format's biquad, 5 x `coefficient_length_bytes` (`MAX_PACKED_BIQUAD_BYTES`, 40, always
   holds one);
 - a coefficient is not a number;
@@ -758,6 +761,26 @@ const DesignResult d = design_biquad(96000.0, TI_TAS58XX_PROFILE, FilterType::FI
 uint8_t bytes[MAX_PACKED_BIQUAD_BYTES];
 const PackResult r = pack_biquad(TI_TAS58XX_EQ_FORMAT, d.biquad, bytes);  // r.bytes_written is 20
 ```
+
+The last two forms take the format in the call's name, for a caller whose DAC is known when it is compiled:
+
+```cpp
+const PackResult r = pack_biquad<TI_TAS58XX_EQ_FORMAT>(d.biquad, bytes);  // the same bytes
+```
+
+The result and the bytes are those of the first two forms. The compiler knows the format, so it leaves out the code that
+the format does not use. `FORMAT` is one of the built-in biquad formats below. A format chosen at run time, and a format
+of the caller's own, use the first two forms; a format of the caller's own given as `FORMAT` does not link. The table
+gives the size of `pack_biquad()` in a firmware, with what it calls in the library, the format's constant and its names
+(ESP32, GCC 15.2, `-Os`, linked with `--gc-sections`). A firmware holds only the versions it calls:
+
+| Calls | Size |
+|---|---|
+| `pack_biquad(format, ...)`, for any format | 1,678 bytes |
+| `pack_biquad<TI_TAS58XX_EQ_FORMAT>()` | 1,239 bytes |
+| `pack_biquad<TI_TAS57XX_EQ_FORMAT>()` | 876 bytes |
+| `pack_biquad<TI_AIC32X4_EQ_FORMAT>()` | 886 bytes |
+| two of them, for the TAS58xx and the TLV320AIC3204 | 2,004 bytes |
 
 ### Biquad formats
 
@@ -862,8 +885,6 @@ profiles, can leave the rest out to save flash. The table lists the defines:
 | `MICRO_DSP_WITH_<FILTER_TYPE>` | with `MICRO_DSP_SELECTED_FILTER_TYPES`, builds this filter type; `<FILTER_TYPE>` is the `FilterType` value without its `FILTER_TYPE_` prefix, for example `MICRO_DSP_WITH_EQUALIZER_BY_Q` |
 | `MICRO_DSP_SELECTED_PROFILES` | builds only the formulas the profiles selected with `MICRO_DSP_WITH_PROFILE_<PROFILE>` use |
 | `MICRO_DSP_WITH_PROFILE_<PROFILE>` | with `MICRO_DSP_SELECTED_PROFILES`, builds for this profile; `<PROFILE>` is the profile's name without `_PROFILE`, for example `MICRO_DSP_WITH_PROFILE_TI_TAS58XX` |
-| `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` | builds `pack_biquad()` for `TI_TAS58XX_EQ_FORMAT` only |
-| `MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, `MICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ` | builds `pack_biquad()` for every format, also when `MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ` is defined |
 
 The two selections combine: the build holds the formulas that the selected filter types use on the selected profiles.
 Without `MICRO_DSP_SELECTED_FILTER_TYPES` every filter type is selected, and without `MICRO_DSP_SELECTED_PROFILES`
@@ -872,12 +893,7 @@ built, or a formula a profile needs that is not built, gives `ok` false with the
 `MICRO_DSP_SELECTED_PROFILES`, a profile of the caller's own works for the formulas its choices share with the
 selected profiles.
 
-The format defines work on their own. Without them, `pack_biquad()` takes any format. With
-`MICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ`, it takes `TI_TAS58XX_EQ_FORMAT` only, and the bytes it writes are the same. Pass
-the constant itself: a copy of it, or any other format, gives `ok` false. A component for the TAS57xx defines
-`MICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ`, and one for the TLV320AIC3204 `MICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ`, so a
-firmware that also holds a TAS58xx component packs for both DACs. On an ESP32
-(ESP-IDF 6.1.1, `-Os`) `pack_biquad()` is 1,715 bytes, and 1,550 bytes built for `TI_TAS58XX_EQ_FORMAT` only.
+`pack_biquad()` needs no define: naming the format in the call makes it smaller ([pack_biquad](#pack_biquad)).
 
 For example, an ESPHome TAS58xx component that offers the equalizer by Q and the low and high pass builds the Zolzer
 equalizer and the low and high pass formulas only:
@@ -889,7 +905,6 @@ cg.add_build_flag("-DMICRO_DSP_WITH_VARIABLE_Q_LOW_PASS_2")
 cg.add_build_flag("-DMICRO_DSP_WITH_VARIABLE_Q_HIGH_PASS_2")
 cg.add_build_flag("-DMICRO_DSP_SELECTED_PROFILES")
 cg.add_build_flag("-DMICRO_DSP_WITH_PROFILE_TI_TAS58XX")
-cg.add_build_flag("-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ")
 ```
 
 Pass the defines as build flags. `cg.add_define()` does not work for this: it writes ESPHome's `defines.h`, which the

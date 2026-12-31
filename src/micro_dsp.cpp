@@ -584,10 +584,12 @@ DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType
     case FilterType::FILTER_TYPE_EQUALIZER_BY_Q:
       formula = equalizer_formula(dac.equalizer_by_q);
       break;
+#if MICRO_DSP_TYPE_EQUALIZER_BY_BANDWIDTH  // the one type with a calculation of its own: left out when not selected
     case FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH:
       formula = equalizer_formula(dac.equalizer_by_bandwidth);
       q = internal::q_from_bandwidth_hz(sample_rate, dac.bandwidth_to_q, settings.bandwidth_hz, frequency);
       break;
+#endif
     case FilterType::FILTER_TYPE_PEAKING_EQ:
       formula = FilterFormula::FILTER_FORMULA_PEAKING;
       break;

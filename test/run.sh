@@ -10,14 +10,13 @@
 #      within half a step of the design's values and sums; the written filter's response no further from the exact
 #      filter than rounding each word of the exact filter on its own; to_fixed_word(), impossible inputs, overflow
 #   2. range tests (test/range_tests.cpp): every type over its range, its defining property, rounding to 5.27 and 1.23
-#   3. ASign, format constants, pack_biquad() against a plain double precision pack (test/pack_reference.h), the peak
-#      search against an independent search and a dense scan, constants, edge inputs, NaN and infinity under
-#      -ffast-math, q_from_octaves, the analog-matched peak, all_pass_frequency_from_delay, response and Linkwitz
-#      transform, DAC profiles (design_biquad() against the formula and Q each profile names), the settings rules, the C
-#      interface against the C++ functions it wraps
+#   3. ASign, format constants, pack_biquad() against a plain double precision pack (test/pack_reference.h), also with
+#      the format named in the call, the peak search against an independent search and a dense scan, constants, edge
+#      inputs, NaN and infinity under -ffast-math, q_from_octaves, the analog-matched peak,
+#      all_pass_frequency_from_delay, response and Linkwitz transform, DAC profiles (design_biquad() against the
+#      formula and Q each profile names), the settings rules, the C interface against the C++ functions it wraps
 #   4. tools/find_conventions on its sample export; the library's own sin and cos (src/trig.h) against the host's
-#   5. the build options of src/selected_types.h: every filter type built on its own, none, the profile selections, and the
-#      formats of pack_biquad() (test/format_option.cpp)
+#   5. the build options of src/selected_types.h: every filter type built on its own, none, and the profile selections
 #   6. the headers after platform macros (termios.h, Arduino.h, SDKs); invalid formats and unused results do not compile;
 #      clang-format and clang-tidy with ESPHome's configuration on src/ and include/ (test/lint.sh; skipped when not
 #      installed)
@@ -43,6 +42,7 @@ g++ $FLAGS "$HERE/range_tests.cpp" $LIBRARY -o "$OUT/range_tests"
 g++ $FLAGS "$HERE/a_sign.cpp" $LIBRARY -o "$OUT/a_sign"
 g++ $FLAGS "$HERE/format_constants.cpp" $LIBRARY -o "$OUT/format_constants"
 g++ $FLAGS "$HERE/pack_reference.cpp" $LIBRARY -o "$OUT/pack_reference"
+g++ $FLAGS "$HERE/named_format.cpp" $LIBRARY -o "$OUT/named_format"
 g++ $FLAGS "$HERE/peak_search.cpp" $LIBRARY -o "$OUT/peak_search"
 g++ $FLAGS "$HERE/constants.cpp" -o "$OUT/constants"
 g++ $FLAGS "$HERE/edge_inputs.cpp" $LIBRARY -o "$OUT/edge_inputs"
@@ -69,6 +69,8 @@ echo "== format constants: worked out at compile time against at run time; forma
 "$OUT/format_constants" || status=1
 echo "== pack_biquad against a double precision reference (rounding ties, range edges, stability boundary)"
 "$OUT/pack_reference" || status=1
+echo "== pack_biquad with the format named in the call, against the reference and the general call"
+"$OUT/named_format" || status=1
 echo "== peak search: single precision sweep against an independent double precision search and a dense scan"
 "$OUT/peak_search" || status=1
 echo "== constants: std::numbers against the literal values, bit for bit"
@@ -135,20 +137,7 @@ build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q
 # the equalizer by Q on the AIC3xxx alone, as a component for it builds the library
 build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q \
 -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_AIC3XXX" 1 8
-# the formats: only the TAS58xx EQ format alone leaves the others out
-FORMAT_58XX="-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ" FORMAT_57XX="-DMICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ"
-FORMAT_32X4="-DMICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ"
-format_option() {
-  g++ $FLAGS $1 "$HERE/format_option.cpp" $LIBRARY "$HERE/../src/micro_dsp_c.cpp" -o "$OUT/format_option" &&
-    "$OUT/format_option" "$2" || { echo "  build failed or wrong with: $1"; options=1; }
-}
-format_option "" 1
-format_option "$FORMAT_58XX" 0
-format_option "$FORMAT_57XX" 1
-format_option "$FORMAT_58XX $FORMAT_57XX" 1
-format_option "$FORMAT_32X4" 1
-format_option "$FORMAT_58XX $FORMAT_32X4" 1
-[ $options -eq 0 ] && echo "every selection builds and gives the selected filter types, profiles and formats only" || status=1
+[ $options -eq 0 ] && echo "every selection builds and gives the selected filter types and profiles only" || status=1
 # Platform headers define common names as macros: ESP-IDF's sys/termios.h B0 (with CONFIG_VFS_SUPPORT_TERMIOS, which
 # ESPHome sets for the logger on USB Serial JTAG), Arduino.h PI, HALF_PI, TWO_PI, the Realtek SDKs SUCCESS, ON, OFF.
 # The headers must still compile after them: host stand-ins for those macros, and a few more common names

@@ -189,6 +189,10 @@ uint8_t bytes[MAX_PACKED_BIQUAD_BYTES];
 const PackResult r = pack_biquad(TI_TAS58XX_EQ_FORMAT, d.biquad, bytes);  // r.bytes_written is 20 for the TAS58xx
 ```
 
+A firmware made for one DAC can name the format in the call instead,
+`pack_biquad<TI_TAS58XX_EQ_FORMAT>(d.biquad, bytes)`. The bytes are the same and the code is smaller
+([pack_biquad](docs/API.md#pack_biquad)).
+
 The table below lists the biquad formats `pack_biquad()` takes and, for each one, the DSP and the biquads it is for.
 The TAS57xx and the TLV320AIC3204 store b0 in 1.23 (-1 to just under 1), so every boost is scaled down to fit and its level drops by
 `numerator_scale`. The caller makes the level up after the EQ, with the DAC's volume or a later gain stage, or sets the
@@ -352,8 +356,9 @@ a fixed set of profiles (known when it is compiled, not chosen at run time), can
 compiled with. `<FILTER_TYPE>` is the `FilterType` value without `FILTER_TYPE_`, for example
 `-DMICRO_DSP_WITH_EQUALIZER_BY_Q` and `-DMICRO_DSP_WITH_LOW_SHELF`. `<PROFILE>` is the profile's name without `_PROFILE`,
 for example `-DMICRO_DSP_WITH_PROFILE_TI_TAS58XX`. The build holds the formulas that the selected filter types use on the
-selected profiles. A firmware that packs for the TAS58xx EQ only can also add the flag
-`-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ`, which makes `pack_biquad()` smaller. Where the flags go depends on the build:
+selected profiles. Naming the biquad format in the call, `pack_biquad<TI_TAS58XX_EQ_FORMAT>(biquad, bytes)`, makes
+`pack_biquad()` smaller and needs no flag ([pack_biquad](docs/API.md#pack_biquad)). Where the flags go depends on the
+build:
 
 - PlatformIO: add them to the `build_flags` line of `platformio.ini`.
 - ESP-IDF: add them in the project's `CMakeLists.txt` with
