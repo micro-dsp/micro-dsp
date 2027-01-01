@@ -35,9 +35,9 @@ Every filter is returned in the textbook form, normalised so a0 = 1:
     H(z) = (b0 + b1 z^-1 + b2 z^-2) / (1 + a1 z^-1 + a2 z^-2)
 
 w0 = 2 pi f0 / Fs is the frequency in radians per sample. Double precision is used throughout, because a 5.27
-coefficient has 27 fraction bits, more than a float's 24 bit mantissa. `pack_biquad()` then applies the biquad format,
-which holds how the DSP stores the coefficients (signs, scaling, order and number format). Code that holds a1 and a2
-negated passes `ASign::A_SIGN_NEGATED` to `pack_biquad()`.
+coefficient of the TAS58xx has 27 fraction bits, more than a float's 24 bit mantissa. `pack_biquad()` then applies the
+biquad format, which holds how the DSP stores the coefficients (signs, scaling, order and number format). Code that
+holds a1 and a2 negated passes `ASign::A_SIGN_NEGATED` to `pack_biquad()`.
 
 The labels O1 to O4, S8 and S9 (speed) and S1 to S7 (flash size) mark the optimisations for microcontrollers without
 double precision hardware ([OPTIMIZATIONS.md](OPTIMIZATIONS.md)). Each gives exactly the same fixed point coefficients
@@ -810,10 +810,10 @@ The checks against the exports of the manufacturer's tuning software are as foll
   or closer to the exact filter formula result. Other sample rates follow the same formulas.
 - The TAS57xx formats: checked against biquads exported from the manufacturer's tuning software for the TAS5754M, byte
   for byte.
-- The TLV320AIC3xxx profile: 57 filters exported from the manufacturer's tuning software, which rounds toward zero to 16
-  bits. The profile's biquads rounded that way give every exported word. The library rounds to nearest, to 24 bits, and
-  the response of its fixed point coefficients is within 0.1 dB of the exported biquad's or closer to the exact filter
-  formula result.
+- The TLV320AIC3xxx profile: 79 filters exported from the manufacturer's tuning software, 24 of them in 24 bit words,
+  which it rounds toward zero. The profile's biquads rounded that way give every exported word. The library rounds to
+  nearest, to 24 bits, and the response of its fixed point coefficients is within 0.1 dB of the exported biquad's or
+  closer to the exact filter formula result.
 - A TAS58xx input mixer gain (9.23) is `to_fixed_word(db_to_linear(gain_db), 23)`. At -10, +8 and +18 dB, and for every
   gain from -109 dB up, it equals the value the manufacturer's tuning software outputs. At the lowest setting, -110 dB,
   the value is 0 and differs. Write the value most significant byte first. The channel volume (9.23) is the same,

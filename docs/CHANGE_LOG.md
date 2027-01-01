@@ -4,6 +4,14 @@ This document lists what changed in each release of micro-dsp that needs a chang
 added. The newest release is first. The release's own documents ([API.md](API.md), [API_MAP.md](API_MAP.md)) describe
 the interface as it is and do not mention earlier names.
 
+## 0.5.1 (from 0.5.0)
+
+Documents only: the code is the same as in 0.5.0, apart from the version number.
+
+- The TLV320AIC3xxx profile is checked against 24 bit exports of the manufacturer's tuning software; the documents said
+  16 bit.
+- The reason for double precision is given for each DAC family ([README](../README.md)).
+
 ## 0.5.0 (from 0.4.2)
 
 Every design and every packed byte is the same as in 0.4.2. A caller's code needs a change only where it uses one of the

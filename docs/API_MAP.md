@@ -1,6 +1,6 @@
 # API map
 
-This document draws the public interface of micro-dsp 0.5.0: what each function takes, what it gives, and how the
+This document draws the public interface of micro-dsp 0.5.1: what each function takes, what it gives, and how the
 functions connect. The first three diagrams show the whole interface, and each section after them opens one part.
 Every function is described in full in [API.md](API.md). What changed since 0.1.0 is in [CHANGE_LOG.md](CHANGE_LOG.md).
 

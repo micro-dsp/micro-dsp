@@ -18,13 +18,13 @@ The docs use these terms:
 The library designs biquads that match the output of the manufacturer's tuning software for three TI DAC families and can
 also design biquads according to industry standard filter formulas (RBJ cookbook). For the TAS58xx (TAS5805M, TAS5825M),
 using 61 biquads exported from the manufacturer's tuning software, the packed biquads are within 1 LSB of the exported
-biquad values, and the response of each biquad is within 0.1 dB of the exported biquad's response or closer to the exact
-filter formula result ([Fixed point](docs/FILTERS.md#fixed-point)). For the TAS57xx (TAS5754M, TAS5756M), the packed
-biquads match the biquads exported from the manufacturer's tuning software for the TAS5754M byte for byte. For the
-TLV320AIC3xxx codecs (TLV320AIC3204), the profile gives identical coefficients, in the 16 bits the manufacturer's tuning
-software exports, for the equalizer set by bandwidth, the bass and treble shelves, the 1st order Butterworth low and high
-pass, the 2nd order low and high pass (variable Q, Butterworth, Linkwitz-Riley and Bessel), the notch and the 2nd order
-all pass ([details](docs/ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)).
+biquad values, and the response of each biquad is within 0.1 dB of the exported biquad's response or closer to the
+exact filter formula result ([Fixed point](docs/FILTERS.md#fixed-point)). For the TAS57xx (TAS5754M, TAS5756M), the
+packed biquads match the biquads exported from the manufacturer's tuning software for the TAS5754M byte for byte. For
+the TLV320AIC3xxx codecs (TLV320AIC3204), the profile gives the same 24 bit coefficients as the manufacturer's tuning
+software, rounded as that software rounds them, for the equalizer set by bandwidth, the bass and treble shelves, the
+1st order Butterworth low and high pass, the 2nd order low and high pass (variable Q, Butterworth, Linkwitz-Riley and
+Bessel), the notch and the 2nd order all pass ([details](docs/ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)).
 
 Where to read more:
 
@@ -338,10 +338,10 @@ const DesignResult align = design_biquad(96000.0, STANDARD_PROFILE, FilterType::
 
 - ESP-IDF: add it from the ESP Component Registry
   ([micro-dsp/micro-dsp](https://components.espressif.com/components/micro-dsp/micro-dsp)) with
-  `idf.py add-dependency "micro-dsp/micro-dsp^0.5.0"`, which adds it to the project's `idf_component.yml`, or copy it
+  `idf.py add-dependency "micro-dsp/micro-dsp^0.5.1"`, which adds it to the project's `idf_component.yml`, or copy it
   into the project's `components/` folder; it is tested with ESP-IDF 5.5.4 and 6.1.1 and needs 5.5.4 or later.
 - ESPHome (ESP-IDF framework): in the external component's `__init__.py`, call
-  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.5.0")` from `esphome.components.esp32`.
+  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.5.1")` from `esphome.components.esp32`.
 - PlatformIO, any framework including Arduino: add it to `lib_deps` (`library.json`); it builds with C++20, and the code
   that includes it needs C++20 too (`build_unflags = -std=gnu++17`, `build_flags = -std=gnu++20`).
 - Other builds: compile `src/micro_dsp.cpp` and `src/micro_dsp_response.cpp` with `include/` on the include path
@@ -389,9 +389,11 @@ profile; on an ESP32-S3 it is within 10 bytes of these.
   ([details](docs/API.md#tasks-interrupts-and-stack)).
 
 Double precision is used throughout because a float's 24 bit mantissa cannot hold the 27 fraction bits of a 5.27
-coefficient. The library has its own sin and cos for its range of angles (fdlibm's kernels, in `src/trig.h`), which are
-much smaller in flash than the maths library's sin and cos, so from the maths library it uses only exp and sqrt, and
-atan, which only `all_pass_frequency_from_delay()` calls.
+coefficient of the TAS58xx. A float can hold the 23 fraction bits of the TAS57xx's and the TLV320AIC3204's 1.23
+coefficients; double precision is used for them too, so that one set of formulas, as published, serves every DAC. The
+library has its own sin and cos for its range of angles (fdlibm's kernels, in `src/trig.h`), which are much smaller in
+flash than the maths library's sin and cos, so from the maths library it uses only exp and sqrt, and atan, which only
+`all_pass_frequency_from_delay()` calls.
 
 ## Why more than Espressif's ESP-DSP library is needed
 

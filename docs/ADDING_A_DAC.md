@@ -227,8 +227,10 @@ bandwidth w0 / 2Q is at most 1.5533 radians.
 The profile is `TI_AIC3XXX_PROFILE`, and its biquad format for the DAC biquads of the TLV320AIC3204 is
 `TI_AIC32X4_EQ_FORMAT`.
 
-The exports are from the manufacturer's tuning software for its TLV320AIC3xxx codecs: 57 filters at 44.1 and 48 kHz, in
-16 bit words. The profile's biquads, rounded toward zero as that software rounds them, give every exported word.
+The exports are from the manufacturer's tuning software for its TLV320AIC3xxx codecs: 79 filters at 44.1 and 48 kHz, 24
+of them in 24 bit words, with at least one of every filter in the first table. The profile's biquads, rounded toward
+zero as that software rounds them, give every exported word. The library rounds to nearest, so its packed 24 bit words
+can differ from the exported ones by 1 LSB.
 
 The first table lists each filter of the manufacturer's tuning software, the `FilterType` that gives it, the formula and
 the width it takes, and its source:
