@@ -10,14 +10,13 @@
 #      within half a step of the design's values and sums; the written filter's response no further from the exact
 #      filter than rounding each word of the exact filter on its own; to_fixed_word(), impossible inputs, overflow
 #   2. range tests (test/range_tests.cpp): every type over its range, its defining property, rounding to 5.27 and 1.23
-#   3. ASign, format constants, pack_biquad() against a plain double precision pack (test/pack_reference.h), the peak
-#      search against an independent search and a dense scan, constants, edge inputs, NaN and infinity under
-#      -ffast-math, q_from_octaves, the analog-matched peak, all_pass_frequency_from_delay, response and Linkwitz
-#      transform, DAC profiles (design_biquad() against the formula and Q each profile names), the settings rules, the C
-#      interface against the C++ functions it wraps
+#   3. ASign, format constants, pack_biquad() against a plain double precision pack (test/pack_reference.h), also with
+#      the format named in the call, the peak search against an independent search and a dense scan, constants, edge
+#      inputs, NaN and infinity under -ffast-math, q_from_octaves,
+#      all_pass_frequency_from_delay, response and Linkwitz transform, DAC profiles (design_biquad() against the
+#      formula and Q each profile names), the settings rules, the C interface against the C++ functions it wraps
 #   4. tools/find_conventions on its sample export; the library's own sin and cos (src/trig.h) against the host's
-#   5. the build options of src/selected_types.h: every filter type built on its own, none, the profile selections, and the
-#      formats of pack_biquad() (test/format_option.cpp)
+#   5. the build options of src/selected_types.h: every filter type built on its own, none, and the profile selections
 #   6. the headers after platform macros (termios.h, Arduino.h, SDKs); invalid formats and unused results do not compile;
 #      clang-format and clang-tidy with ESPHome's configuration on src/ and include/ (test/lint.sh; skipped when not
 #      installed)
@@ -43,12 +42,12 @@ g++ $FLAGS "$HERE/range_tests.cpp" $LIBRARY -o "$OUT/range_tests"
 g++ $FLAGS "$HERE/a_sign.cpp" $LIBRARY -o "$OUT/a_sign"
 g++ $FLAGS "$HERE/format_constants.cpp" $LIBRARY -o "$OUT/format_constants"
 g++ $FLAGS "$HERE/pack_reference.cpp" $LIBRARY -o "$OUT/pack_reference"
+g++ $FLAGS "$HERE/named_format.cpp" $LIBRARY -o "$OUT/named_format"
 g++ $FLAGS "$HERE/peak_search.cpp" $LIBRARY -o "$OUT/peak_search"
 g++ $FLAGS "$HERE/constants.cpp" -o "$OUT/constants"
 g++ $FLAGS "$HERE/edge_inputs.cpp" $LIBRARY -o "$OUT/edge_inputs"
 g++ $FLAGS -ffast-math -ffinite-math-only "$HERE/fast_math.cpp" $LIBRARY -o "$OUT/fast_math"
 g++ $FLAGS "$HERE/octaves.cpp" $LIBRARY -o "$OUT/octaves"
-g++ $FLAGS "$HERE/analog_match.cpp" $LIBRARY -o "$OUT/analog_match"
 g++ $FLAGS "$HERE/all_pass_delay.cpp" $LIBRARY -o "$OUT/all_pass_delay"
 g++ $FLAGS "$HERE/response.cpp" "$HERE/reference_design.cpp" $LIBRARY "$HERE/../src/micro_dsp_c.cpp" \
   -o "$OUT/response"
@@ -69,6 +68,8 @@ echo "== format constants: worked out at compile time against at run time; forma
 "$OUT/format_constants" || status=1
 echo "== pack_biquad against a double precision reference (rounding ties, range edges, stability boundary)"
 "$OUT/pack_reference" || status=1
+echo "== pack_biquad with the format named in the call, against the reference and the general call"
+"$OUT/named_format" || status=1
 echo "== peak search: single precision sweep against an independent double precision search and a dense scan"
 "$OUT/peak_search" || status=1
 echo "== constants: std::numbers against the literal values, bit for bit"
@@ -79,8 +80,6 @@ echo "== NaN and infinity with -ffast-math -ffinite-math-only (library built tha
 timeout 60 "$OUT/fast_math" || status=1
 echo "== q_from_octaves: the -3 dB width of the band pass it gives, narrow bands within 0.5 %"
 "$OUT/octaves" > "$OUT/octaves.txt" && tail -1 "$OUT/octaves.txt" || { cat "$OUT/octaves.txt"; status=1; }
-echo "== PEAKING_ANALOG_MATCHED against the analog peak, boost and cut, and RBJ"
-"$OUT/analog_match" > "$OUT/analog_match.txt" && tail -1 "$OUT/analog_match.txt" || { cat "$OUT/analog_match.txt"; status=1; }
 echo "== all_pass_frequency_from_delay: the 1st order all pass against the true delay's phase"
 "$OUT/all_pass_delay" > "$OUT/all_pass_delay.txt" && tail -1 "$OUT/all_pass_delay.txt" || { cat "$OUT/all_pass_delay.txt"; status=1; }
 echo "== response and Linkwitz transform"
@@ -101,12 +100,12 @@ g++ $FLAGS -I"$HERE/../src" "$HERE/trig_accuracy.cpp" -o "$OUT/trig_accuracy"
 "$OUT/trig_accuracy" || status=1
 echo "== build options (src/selected_types.h)"
 # FilterType names in enum order, without FILTER_TYPE_: index = bit
-TYPES=(EQUALIZER_BY_Q EQUALIZER_BY_BANDWIDTH PEAKING_EQ PEAKING_EQ_ANALOG_MATCHED BASS_SHELF TREBLE_SHELF LOW_SHELF
+TYPES=(EQUALIZER_BY_Q EQUALIZER_BY_BANDWIDTH PEAKING_EQ BASS_SHELF TREBLE_SHELF LOW_SHELF
   HIGH_SHELF BUTTERWORTH_LOW_PASS_1 BUTTERWORTH_HIGH_PASS_1 VARIABLE_Q_LOW_PASS_2 VARIABLE_Q_HIGH_PASS_2
   BUTTERWORTH_LOW_PASS_2 BUTTERWORTH_HIGH_PASS_2 LINKWITZ_RILEY_LOW_PASS_2 LINKWITZ_RILEY_HIGH_PASS_2 BESSEL_LOW_PASS_2
   BESSEL_HIGH_PASS_2 CHEBYSHEV_LOW_PASS_2 CHEBYSHEV_HIGH_PASS_2 NOTCH BAND_PASS ALL_PASS_1 ALL_PASS_2)
 PROFILES=(STANDARD TI_TAS58XX TI_TAS57XX TI_AIC3XXX)
-ALL_TYPES=$(( (1 << 24) - 1 ))
+ALL_TYPES=$(( (1 << 23) - 1 ))
 options=0
 # one build of build_options.cpp: compiler flags, then the types mask and the profiles mask the build must give
 build_options() {
@@ -117,7 +116,7 @@ build_options() {
 }
 # no types selected, then each type on its own (every profile)
 build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES" 0 16
-for t in $(seq 0 23); do
+for t in $(seq 0 22); do
   build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_${TYPES[$t]}" $((1 << t)) 16
 done
 # every type, with no profile selected, then each profile on its own, two together, and none
@@ -129,26 +128,13 @@ build_options "-DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS58XX
   $ALL_TYPES 6
 # both selections together: the equalizers and the notch on the TAS57xx; the equalizer by Q and the low pass on the TAS58xx
 build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q -DMICRO_DSP_WITH_EQUALIZER_BY_BANDWIDTH \
--DMICRO_DSP_WITH_NOTCH -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS57XX" $(( 3 | (1 << 20) )) 4
+-DMICRO_DSP_WITH_NOTCH -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS57XX" $(( 3 | (1 << 19) )) 4
 build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q -DMICRO_DSP_WITH_VARIABLE_Q_LOW_PASS_2 \
--DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS58XX" $(( 1 | (1 << 10) )) 2
+-DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_TAS58XX" $(( 1 | (1 << 9) )) 2
 # the equalizer by Q on the AIC3xxx alone, as a component for it builds the library
 build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q \
 -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_AIC3XXX" 1 8
-# the formats: only the TAS58xx EQ format alone leaves the others out
-FORMAT_58XX="-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ" FORMAT_57XX="-DMICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ"
-FORMAT_32X4="-DMICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ"
-format_option() {
-  g++ $FLAGS $1 "$HERE/format_option.cpp" $LIBRARY "$HERE/../src/micro_dsp_c.cpp" -o "$OUT/format_option" &&
-    "$OUT/format_option" "$2" || { echo "  build failed or wrong with: $1"; options=1; }
-}
-format_option "" 1
-format_option "$FORMAT_58XX" 0
-format_option "$FORMAT_57XX" 1
-format_option "$FORMAT_58XX $FORMAT_57XX" 1
-format_option "$FORMAT_32X4" 1
-format_option "$FORMAT_58XX $FORMAT_32X4" 1
-[ $options -eq 0 ] && echo "every selection builds and gives the selected filter types, profiles and formats only" || status=1
+[ $options -eq 0 ] && echo "every selection builds and gives the selected filter types and profiles only" || status=1
 # Platform headers define common names as macros: ESP-IDF's sys/termios.h B0 (with CONFIG_VFS_SUPPORT_TERMIOS, which
 # ESPHome sets for the logger on USB Serial JTAG), Arduino.h PI, HALF_PI, TWO_PI, the Realtek SDKs SUCCESS, ON, OFF.
 # The headers must still compile after them: host stand-ins for those macros, and a few more common names
@@ -179,7 +165,7 @@ echo "== a format that is not valid does not compile"
 for last in COEFFICIENT_B0 COEFFICIENT_A2; do
   printf '#include "micro_dsp_formats.h"
 using namespace micro_dsp;
-inline constexpr BiquadFormat F{"x", "y", 5, 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
+inline constexpr BiquadFormat F{5, 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
     Endian::ENDIAN_BIG,
     Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, -1, -1}, {Coefficient::COEFFICIENT_B0,
     Coefficient::COEFFICIENT_B1, Coefficient::COEFFICIENT_B2, Coefficient::COEFFICIENT_A1, Coefficient::%s}};

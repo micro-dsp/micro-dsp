@@ -44,6 +44,8 @@ static constexpr int TABLE_RANDOM_SETTINGS = 400, QUICK_RANDOM_SETTINGS = 40;
 static constexpr double RATES[] = {32000.0, 44100.0, 48000.0, 88200.0, 96000.0, 192000.0};
 static constexpr int RATE_COUNT = sizeof RATES / sizeof RATES[0];
 static constexpr uint64_t RANDOM_SEED = 20261123;
+// A type's own seed: its number in the list, from 3 on one higher, as when docs/FILTERS.md's tables were first made
+static constexpr uint64_t seed_of(size_t type) { return RANDOM_SEED + type + (type >= 3 ? 1 : 0); }
 
 // |H(e^jw)| and its phase, plain form
 static std::complex<double> response(const Biquad &b, double w) {
@@ -99,7 +101,6 @@ static const TypeInfo TYPES[] = {
     {FilterFormula::FILTER_FORMULA_EQUALIZER, "equalizer", Uses::GAIN_Q},
     {FilterFormula::FILTER_FORMULA_PEAKING, "peaking", Uses::GAIN_Q},
     {FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK, "peaking_3db_from_peak", Uses::GAIN_Q},
-    {FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED, "peaking_analog_matched", Uses::GAIN_Q},
     {FilterFormula::FILTER_FORMULA_BASS_SHELF, "bass_shelf", Uses::GAIN},
     {FilterFormula::FILTER_FORMULA_TREBLE_SHELF, "treble_shelf", Uses::GAIN},
     {FilterFormula::FILTER_FORMULA_LOW_SHELF, "low_shelf", Uses::GAIN_Q},
@@ -127,8 +128,6 @@ static double property_error(FilterFormula t, const Biquad &b, double w0, double
     case FilterFormula::FILTER_FORMULA_PEAKING:
     case FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK:
       return std::fmax(std::fabs(at - g), std::fmax(std::fabs(dc), std::fabs(nyquist)));  // gain at f0, 0 dB at DC
-    case FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED:  // the analog peak's gain at Nyquist, not 0 dB
-      return std::fmax(std::fabs(at - g), std::fabs(dc));
     case FilterFormula::FILTER_FORMULA_LOW_SHELF:
       return std::fmax(std::fabs(dc - g), std::fabs(nyquist));
     case FilterFormula::FILTER_FORMULA_HIGH_SHELF:
@@ -208,7 +207,6 @@ static const TableRow TABLE_ROWS[] = {
     {"<code>EQUALIZER</code>", {"equalizer"}},
     {"<code>PEAKING</code>", {"peaking"}},
     {"<code>PEAKING_3DB_FROM_PEAK</code>", {"peaking_3db_from_peak"}},
-    {"<code>PEAKING_ANALOG_MATCHED</code>", {"peaking_analog_matched"}},
     {"<code>BASS_SHELF</code>", {"bass_shelf"}},
     {"<code>TREBLE_SHELF</code>", {"treble_shelf"}},
     {"<code>LOW_SHELF</code><br><code>HIGH_SHELF</code>", {"low_shelf", "high_shelf"}},
@@ -313,7 +311,7 @@ static void print_gain_fit_table(const double (&qs)[10]) {
     const bool with_gain = type.uses == Uses::GAIN_Q || type.uses == Uses::GAIN || type.uses == Uses::GAIN_RIPPLE;
     const bool with_q = type.uses == Uses::GAIN_Q || type.uses == Uses::Q;
     const bool with_ripple = type.uses == Uses::GAIN_RIPPLE;
-    std::mt19937_64 random(RANDOM_SEED + 1000 + t);
+    std::mt19937_64 random(seed_of(t) + 1000);
     for (auto &column : fit[t])
       column = {FIT_LIMIT_DB, FIT_LIMIT_DB};
     if (!with_gain)
@@ -381,8 +379,7 @@ static bool parse_format(const char *text, bool halve, std::optional<BiquadForma
       integer_bits + fraction_bits > 32)
     return false;
   std::snprintf(name, sizeof name, "%d.%d%s", integer_bits, fraction_bits, halve ? " halved" : "");
-  format.emplace(name,
-                 "EQ", static_cast<uint8_t>(integer_bits), static_cast<uint8_t>(fraction_bits),
+  format.emplace(static_cast<uint8_t>(integer_bits), static_cast<uint8_t>(fraction_bits),
                  Scale::SCALE_POWER_OF_TWO, static_cast<uint8_t>((integer_bits + fraction_bits + 7) / 8),
                  Padding::PADDING_NONE, Endian::ENDIAN_BIG, Overflow::OVERFLOW_SCALE_NUMERATOR,
                  halve ? Biquad{1.0, 0.5, 1.0, -0.5, -1.0} : Biquad{1.0, 1.0, 1.0, -1.0, -1.0},
@@ -481,14 +478,6 @@ int main(int argc, char **argv) {
     const bool with_ripple = type.uses == Uses::GAIN_RIPPLE;
     const DesignResult design = design_formula_biquad(fs, type.type, f, g, q, r);
     const Biquad b = design.biquad;
-    // the analog-matched peak refuses a half bandwidth of pi / 2 or more (worked out here as FILTERS.md gives it):
-    // not a case; any other refusal gives the flat biquad, which fails the defining property below
-    if (type.type == FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED) {
-      const double big_g = std::pow(10.0, std::fabs(g) / 20.0), x = (PI / w0) * (PI / w0), y = (1.0 - x) * (1.0 - x);
-      const double g1 = std::sqrt((y + x * big_g / (q * q)) / (y + x / (big_g * q * q))), gb2 = g1 * big_g;
-      if (gb2 > 1.0 && !(0.5 * w0 * std::sqrt((big_g - g1) / (q * q * (gb2 - 1.0))) < PI / 2.0))
-        return;
-    }
     // a band wider than everything up to Nyquist is an impossible input (the flat biquad): not a case
     const bool tan_type = type.type == FilterFormula::FILTER_FORMULA_NOTCH ||
                           type.type == FilterFormula::FILTER_FORMULA_BAND_PASS ||
@@ -566,7 +555,7 @@ int main(int argc, char **argv) {
     const bool with_gain = type.uses == Uses::GAIN_Q || type.uses == Uses::GAIN || type.uses == Uses::GAIN_RIPPLE;
     const bool with_q = type.uses == Uses::GAIN_Q || type.uses == Uses::Q;
     const bool with_ripple = type.uses == Uses::GAIN_RIPPLE;
-    std::mt19937_64 random(RANDOM_SEED + type_number++);
+    std::mt19937_64 random(seed_of(type_number++));
     for (const double fs : RATES) {
       const double top = std::fmin(20000.0, 0.49 * fs);
       for (int i = 0; i < 60; i++) {

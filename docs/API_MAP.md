@@ -1,6 +1,6 @@
 # API map
 
-This document draws the public interface of micro-dsp 0.4.1: what each function takes, what it gives, and how the
+This document draws the public interface of micro-dsp 0.5.1: what each function takes, what it gives, and how the
 functions connect. The first three diagrams show the whole interface, and each section after them opens one part.
 Every function is described in full in [API.md](API.md). What changed since 0.1.0 is in [CHANGE_LOG.md](CHANGE_LOG.md).
 
@@ -29,7 +29,7 @@ flowchart LR
   dbq["design_biquad"]
   dgb["design_gain_biquad"]
   dlt["design_linkwitz_transform"]
-  dr["DesignResult:<br/>biquad, ok"]
+  dr["DesignResult:<br/>biquad, ok, validated"]
   bq(["Biquad"])
   z[" "]
   help --> dbq
@@ -161,7 +161,7 @@ flowchart TD
 ```
 
 `design_biquad` designs a filter named as a DAC's tuning software offers it, for example the equalizer, the bass shelf
-or the Butterworth low pass: 24 filter types in all. The `DacProfile` says which formula and which Q give biquads that
+or the Butterworth low pass: 23 filter types in all. The `DacProfile` says which formula and which Q give biquads that
 match the manufacturer's tuning software for that DAC. `STANDARD_PROFILE` gives the RBJ cookbook conventions, for a
 caller that designs for no particular DAC. Each filter type takes one width, a Q (`q`) or a bandwidth in Hz
 (`bandwidth_hz`) or none, and the function turns a bandwidth into the Q the profile's rule gives.
@@ -266,7 +266,7 @@ flowchart LR
 flowchart LR
   shelf["BASS_SHELF,<br/>TREBLE_SHELF"] --> f4["shelf_rule"]
   f4 --> o4["where the shelf<br/>frequency sits"]
-  named["BUTTERWORTH, BESSEL,<br/>LINKWITZ_RILEY<br/>(2nd order)"] --> f5["q_butterworth, q_bessel,<br/>q_linkwitz_riley"]
+  named["BUTTERWORTH, BESSEL,<br/>LINKWITZ_RILEY<br/>(2nd order)"] --> f5["q_butterworth, q_bessel;<br/>Linkwitz-Riley is Q 0.5"]
   f5 --> o5["the Q used"]
   rest["every other filter type"] --> o6["the same formula<br/>on every DAC:<br/>no field read"]
 ```
@@ -447,7 +447,7 @@ The table lists what each function returns, and what it returns on failure:
 
 | Function | Returns | On failure |
 |---|---|---|
-| the three design functions | `DesignResult`: `biquad`, `ok` | `ok` false, the flat biquad |
+| the three design functions | `DesignResult`: `biquad`, `ok`, `validated` ([whether the design is confirmed](API.md#validated)) | `ok` and `validated` false, the flat biquad |
 | `pack_biquad` | `PackResult`: `numerator_scale`, `bytes_written`, `ok` | `ok` false, nothing written |
 | `search_peak_gain_db` | `PeakResult`: `gain_db`, `frequency`, `ok` | `ok` false (also for a biquad that is not finite or not stable, or more than 16 that are not flat) |
 | `peak_search_fits` | `true` when the search takes the list | `false`: more than 16 biquads that are not flat |

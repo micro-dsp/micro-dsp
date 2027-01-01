@@ -131,8 +131,6 @@ int main() {
           expect(sound(design_biquad(48000.0, *p, static_cast<FilterType>(t), 1000.0, {.gain_db = g, .bandwidth_hz = q})),
                  "a design by bandwidth is ok and finite, or refused and flat");
         }
-  expect(design_formula_biquad(48000.0, FilterFormula::FILTER_FORMULA_ALL_PASS, 1000.0, 0.0, 1.0).ok,
-         "the flat filter asked for");
   expect(!design_biquad(48000.0, STANDARD_PROFILE, static_cast<FilterType>(200), 1000.0, {.gain_db = 6.0, .q = 1.0}).ok,
          "a filter type out of range");
   for (const double a : specials)

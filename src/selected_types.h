@@ -49,11 +49,6 @@
 #else
 #define MICRO_DSP_TYPE_PEAKING_EQ 0
 #endif
-#if !defined(MICRO_DSP_SELECTED_FILTER_TYPES) || defined(MICRO_DSP_WITH_PEAKING_EQ_ANALOG_MATCHED)
-#define MICRO_DSP_TYPE_PEAKING_EQ_ANALOG_MATCHED 1
-#else
-#define MICRO_DSP_TYPE_PEAKING_EQ_ANALOG_MATCHED 0
-#endif
 #if !defined(MICRO_DSP_SELECTED_FILTER_TYPES) || defined(MICRO_DSP_WITH_BASS_SHELF)
 #define MICRO_DSP_TYPE_BASS_SHELF 1
 #else
@@ -170,9 +165,6 @@
     (MICRO_DSP_TYPE_EQUALIZER_BY_BANDWIDTH && MICRO_DSP_PROFILE_ANY)
 #define MICRO_DSP_HAS_PEAKING_3DB_FROM_PEAK
 #endif
-#if MICRO_DSP_TYPE_PEAKING_EQ_ANALOG_MATCHED
-#define MICRO_DSP_HAS_PEAKING_ANALOG_MATCHED
-#endif
 #if MICRO_DSP_TYPE_BASS_SHELF
 #define MICRO_DSP_HAS_BASS_SHELF
 #endif
@@ -236,27 +228,26 @@
     (static_cast<unsigned>(MICRO_DSP_TYPE_EQUALIZER_BY_Q) << 0) | \
     (static_cast<unsigned>(MICRO_DSP_TYPE_EQUALIZER_BY_BANDWIDTH) << 1) | \
     (static_cast<unsigned>(MICRO_DSP_TYPE_PEAKING_EQ) << 2) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_PEAKING_EQ_ANALOG_MATCHED) << 3) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_BASS_SHELF) << 4) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_TREBLE_SHELF) << 5) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_LOW_SHELF) << 6) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_HIGH_SHELF) << 7) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_BUTTERWORTH_LOW_PASS_1) << 8) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_BUTTERWORTH_HIGH_PASS_1) << 9) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_VARIABLE_Q_LOW_PASS_2) << 10) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_VARIABLE_Q_HIGH_PASS_2) << 11) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_BUTTERWORTH_LOW_PASS_2) << 12) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_BUTTERWORTH_HIGH_PASS_2) << 13) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_LINKWITZ_RILEY_LOW_PASS_2) << 14) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_LINKWITZ_RILEY_HIGH_PASS_2) << 15) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_BESSEL_LOW_PASS_2) << 16) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_BESSEL_HIGH_PASS_2) << 17) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_CHEBYSHEV_LOW_PASS_2) << 18) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_CHEBYSHEV_HIGH_PASS_2) << 19) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_NOTCH) << 20) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_BAND_PASS) << 21) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_ALL_PASS_1) << 22) | \
-    (static_cast<unsigned>(MICRO_DSP_TYPE_ALL_PASS_2) << 23))
+    (static_cast<unsigned>(MICRO_DSP_TYPE_BASS_SHELF) << 3) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_TREBLE_SHELF) << 4) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_LOW_SHELF) << 5) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_HIGH_SHELF) << 6) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_BUTTERWORTH_LOW_PASS_1) << 7) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_BUTTERWORTH_HIGH_PASS_1) << 8) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_VARIABLE_Q_LOW_PASS_2) << 9) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_VARIABLE_Q_HIGH_PASS_2) << 10) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_BUTTERWORTH_LOW_PASS_2) << 11) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_BUTTERWORTH_HIGH_PASS_2) << 12) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_LINKWITZ_RILEY_LOW_PASS_2) << 13) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_LINKWITZ_RILEY_HIGH_PASS_2) << 14) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_BESSEL_LOW_PASS_2) << 15) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_BESSEL_HIGH_PASS_2) << 16) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_CHEBYSHEV_LOW_PASS_2) << 17) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_CHEBYSHEV_HIGH_PASS_2) << 18) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_NOTCH) << 19) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_BAND_PASS) << 20) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_ALL_PASS_1) << 21) | \
+    (static_cast<unsigned>(MICRO_DSP_TYPE_ALL_PASS_2) << 22))
 // clang-format on
 
 // Code each group of types shares
@@ -277,9 +268,6 @@
     defined(MICRO_DSP_HAS_ALL_PASS_SECOND_ORDER) || defined(MICRO_DSP_HAS_PEAKING_3DB_FROM_PEAK)
 #define MICRO_DSP_HAS_TAN_BANDWIDTH
 #endif
-#if defined(MICRO_DSP_HAS_TAN_BANDWIDTH) || defined(MICRO_DSP_HAS_PEAKING_ANALOG_MATCHED)
-#define MICRO_DSP_HAS_TAN_HALF_BANDWIDTH
-#endif
 #if defined(MICRO_DSP_HAS_NOTCH_RBJ) || defined(MICRO_DSP_HAS_ALL_PASS_SECOND_ORDER_RBJ) || \
     defined(MICRO_DSP_HAS_BAND_PASS_RBJ)
 #define MICRO_DSP_HAS_RBJ_BANDWIDTH
@@ -292,7 +280,7 @@
     defined(MICRO_DSP_HAS_ALL_PASS_FIRST_ORDER)
 #define MICRO_DSP_HAS_FIRST_ORDER
 #endif
-// Types that need sin(w0) as well as cos(w0); the equalizer, tan bandwidth types, analog-matched peak need cos(w0) only
+// Types that need sin(w0) as well as cos(w0); the equalizer and tan bandwidth types need cos(w0) only
 #if defined(MICRO_DSP_HAS_PEAKING) || defined(MICRO_DSP_HAS_SHELF) || defined(MICRO_DSP_HAS_PASS) || \
     defined(MICRO_DSP_HAS_CHEBYSHEV) || defined(MICRO_DSP_HAS_FIRST_ORDER) || defined(MICRO_DSP_HAS_RBJ_BANDWIDTH)
 #define MICRO_DSP_HAS_SIN_W0

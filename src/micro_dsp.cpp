@@ -16,6 +16,7 @@
 
 namespace micro_dsp {
 
+using internal::all_finite;
 using internal::between;
 using internal::FilterFormula;
 using internal::finite;
@@ -51,7 +52,7 @@ DesignResult design_gain_biquad(double gain_db, bool invert) noexcept {
   const bool ok = finite(gain);
   if (!ok)
     gain = 1.0;
-  return {{invert ? -gain : gain, 0.0, 0.0, 0.0, 0.0}, ok};
+  return {{invert ? -gain : gain, 0.0, 0.0, 0.0, 0.0}, ok, ok};
 }
 
 // Finite number above 0, else 0
@@ -160,7 +161,7 @@ static Biquad bandwidth_filter(FilterFormula type, double t, double cos_w0) {
 }
 #endif
 
-#ifdef MICRO_DSP_HAS_TAN_HALF_BANDWIDTH
+#ifdef MICRO_DSP_HAS_TAN_BANDWIDTH
 // pi / 2: a half bandwidth this wide or wider is an impossible input; see docs/FILTERS.md#impossible-inputs
 static constexpr double HALF_PI_RAD = 0.5 * PI_RAD;
 
@@ -199,45 +200,6 @@ static Biquad peaking_3db_from_peak(double tan_half_bw, double cos_w0, double ga
   const double b1 = -2.0 * cos_w0 * inverse_1_plus_beta;
   return {(1.0 + g_beta) * inverse_1_plus_beta, b1, (1.0 - g_beta) * inverse_1_plus_beta, b1,
           (1.0 - beta) * inverse_1_plus_beta};
-}
-#endif
-
-#ifdef MICRO_DSP_HAS_PEAKING_ANALOG_MATCHED
-// Orfanidis 1997 peak with the Nyquist gain of the RBJ analog peak; see
-// docs/FILTERS.md#peaking-matched-to-its-analog-response
-static Biquad peaking_analog_matched(double w0, double cos_w0, double gain_db, double q, bool &ok) {
-  const double g = power_of_ten(std::fabs(gain_db), LN10_DIV_20);  // peak amplitude of the boost, 1 or more
-  const double p = g * g;
-  const double x = (PI_RAD / w0) * (PI_RAD / w0);
-  const double y = (1.0 - x) * (1.0 - x);
-  const double inverse_q2 = 1.0 / (q * q);
-  const double g1_squared = (y + x * g * inverse_q2) / (y + x * inverse_q2 / g);  // the analog peak's gain at Nyquist
-  const double g1 = std::sqrt(g1_squared);
-  const double gb2 = g1 * g;  // the bandwidth gain squared: GB = sqrt(G1 G)
-  if (gb2 <= 1.0)
-    return FLAT_BIQUAD;  // 0 dB
-  const double half_bandwidth = 0.5 * w0 * std::sqrt((g - g1) * inverse_q2 / (gb2 - 1.0));
-  if (!between(half_bandwidth, 0.0, HALF_PI_RAD)) {
-    ok = false;
-    return FLAT_BIQUAD;
-  }
-  const double r = std::sqrt((p - g1_squared) / (p - 1.0));
-  const double w2 = r * (1.0 - cos_w0) / (1.0 + cos_w0);
-  const double f11 = gb2 - g1_squared;
-  const double s = std::sqrt((gb2 - 1.0) * f11);
-  const double dw = (1.0 + (gb2 - 1.0) / s * w2) * tan_half_bandwidth(half_bandwidth);
-  const double c = f11 * dw * dw - 2.0 * w2 * (gb2 - g1 - s);
-  const double d = 2.0 * w2 * (p - g1 - (p - 1.0) * r);
-  const double inverse_f = 1.0 / (p - gb2);
-  const double a = std::sqrt((c + d) * inverse_f);
-  const double b = std::sqrt((p * c + gb2 * d) * inverse_f);
-  const double inverse_n = 1.0 / (1.0 + w2 + a);
-  const double b0 = (g1 + w2 + b) * inverse_n, b1 = -2.0 * (g1 - w2) * inverse_n, b2 = (g1 + w2 - b) * inverse_n;
-  const double a1 = -2.0 * (1.0 - w2) * inverse_n, a2 = (1.0 + w2 - a) * inverse_n;
-  if (gain_db > 0.0)
-    return {b0, b1, b2, a1, a2};
-  const double inverse_b0 = 1.0 / b0;  // a cut is the inverse of the boost (Orfanidis eq. 39)
-  return {inverse_b0, a1 * inverse_b0, a2 * inverse_b0, b1 * inverse_b0, b2 * inverse_b0};
 }
 #endif
 
@@ -336,22 +298,19 @@ static Biquad design_standard(FilterFormula type, double sample_rate, double fre
     return impossible(ok);
   if (!finite(gain_db) || !finite(ripple_db))
     return impossible(ok);
-  if (type == FilterFormula::FILTER_FORMULA_ALL_PASS)  // the flat filter asked for
-    return FLAT_BIQUAD;
   if (uses_q(type) && !positive(q))
     return impossible(ok);
 
   // w0, cos(w0) and sin(w0) are calculated here once rather than in each filter
   const double w0 = angular_frequency(sample_rate, frequency);
-  // the equalizer, notch, band pass, all pass, 3 dB and analog-matched peaking need cos(w0) alone
+  // the equalizer, notch, band pass, all pass and 3 dB peaking need cos(w0) alone
   double sin_w0, cos_w0;
 #ifdef MICRO_DSP_HAS_SIN_W0
   internal::sin_cos(w0, sin_w0, cos_w0,
                     type != FilterFormula::FILTER_FORMULA_EQUALIZER && type != FilterFormula::FILTER_FORMULA_NOTCH &&
                         type != FilterFormula::FILTER_FORMULA_BAND_PASS &&
                         type != FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER &&
-                        type != FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK &&
-                        type != FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED);
+                        type != FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK);
 #else
   internal::sin_cos(w0, sin_w0, cos_w0, false);
 #endif
@@ -442,10 +401,6 @@ static Biquad design_standard(FilterFormula type, double sample_rate, double fre
     case FilterFormula::FILTER_FORMULA_PEAKING:
       return peaking(sin_w0, cos_w0, gain_db, q);
 #endif
-#ifdef MICRO_DSP_HAS_PEAKING_ANALOG_MATCHED
-    case FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED:
-      return peaking_analog_matched(w0, cos_w0, gain_db, q, ok);
-#endif
 #ifdef MICRO_DSP_HAS_LOW_SHELF
     case FilterFormula::FILTER_FORMULA_LOW_SHELF:
 #endif
@@ -471,7 +426,7 @@ static Biquad design_standard(FilterFormula type, double sample_rate, double fre
 }
 
 // A failed design: the flat biquad with ok false, written in place, else copy result is a call to memcpy on ESP32
-static DesignResult failed_design() { return {FLAT_BIQUAD, false}; }
+static DesignResult failed_design() { return {FLAT_BIQUAD, false, false}; }
 static void set_failed(DesignResult &r) {
   r.biquad.b0 = 1.0;
   r.biquad.b1 = 0.0;
@@ -479,18 +434,14 @@ static void set_failed(DesignResult &r) {
   r.biquad.a1 = 0.0;
   r.biquad.a2 = 0.0;
   r.ok = false;
-}
-
-// The five coefficients all finite (a test of the bits, no floating point call)
-static bool all_finite(const Biquad &b) {
-  return finite(b.b0) && finite(b.b1) && finite(b.b2) && finite(b.a1) && finite(b.a2);
+  r.validated = false;
 }
 
 // Make a biquad for the design: built where it is returned; declared in design_internal.h so the tests can reach it
 DesignResult internal::design_formula(double sample_rate, FilterFormula type, double frequency, double gain_db,
                                       double q, double ripple_db, ShelfRule shelf_rule) noexcept {
   bool ok = true;
-  DesignResult r{design_standard(type, sample_rate, frequency, gain_db, q, ripple_db, shelf_rule, ok), ok};
+  DesignResult r{design_standard(type, sample_rate, frequency, gain_db, q, ripple_db, shelf_rule, ok), ok, false};
   if (!r.ok || !all_finite(r.biquad))
     set_failed(r);
   return r;
@@ -569,6 +520,9 @@ static bool valid_profile(const DacProfile &dac) {
          dac.band_formula <= BandFormula::BAND_FORMULA_MITRA && dac.shelf_rule <= ShelfRule::SHELF_RULE_FROM_6DB;
 }
 
+// Q of a 2nd order Linkwitz-Riley: two equal 1st order Butterworth filters in series
+static constexpr double LINKWITZ_RILEY_Q = 0.5;
+
 // Designs a FilterType with the profile's conventions: the profile picks the formula and Q to design with;
 // see docs/API.md#design_biquad, docs/ADDING_A_DAC.md#the-dac-profile-from-the-manufacturers-tuning-software
 DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType type, double frequency,
@@ -579,20 +533,19 @@ DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType
     return failed_design();
   const bool mitra = dac.band_formula == BandFormula::BAND_FORMULA_MITRA;
   double q = settings.q;
-  FilterFormula formula = FilterFormula::FILTER_FORMULA_ALL_PASS;
+  FilterFormula formula;
   switch (type) {
     case FilterType::FILTER_TYPE_EQUALIZER_BY_Q:
       formula = equalizer_formula(dac.equalizer_by_q);
       break;
+#if MICRO_DSP_TYPE_EQUALIZER_BY_BANDWIDTH  // the one type with a calculation of its own: left out when not selected
     case FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH:
       formula = equalizer_formula(dac.equalizer_by_bandwidth);
       q = internal::q_from_bandwidth_hz(sample_rate, dac.bandwidth_to_q, settings.bandwidth_hz, frequency);
       break;
+#endif
     case FilterType::FILTER_TYPE_PEAKING_EQ:
       formula = FilterFormula::FILTER_FORMULA_PEAKING;
-      break;
-    case FilterType::FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED:
-      formula = FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED;
       break;
     case FilterType::FILTER_TYPE_BASS_SHELF:
       formula = FilterFormula::FILTER_FORMULA_BASS_SHELF;
@@ -628,7 +581,7 @@ DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType
     case FilterType::FILTER_TYPE_LINKWITZ_RILEY_HIGH_PASS_2:
       formula = type == FilterType::FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2 ? FilterFormula::FILTER_FORMULA_LOW_PASS
                                                                           : FilterFormula::FILTER_FORMULA_HIGH_PASS;
-      q = dac.q_linkwitz_riley;
+      q = LINKWITZ_RILEY_Q;
       break;
     case FilterType::FILTER_TYPE_BESSEL_LOW_PASS_2:
     case FilterType::FILTER_TYPE_BESSEL_HIGH_PASS_2:
@@ -664,8 +617,10 @@ DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType
     default:  // values out of range, already refused above
       return failed_design();
   }
-  return internal::design_formula(sample_rate, formula, frequency, settings.gain_db, q, settings.ripple_db,
-                                  dac.shelf_rule);
+  DesignResult r = internal::design_formula(sample_rate, formula, frequency, settings.gain_db, q, settings.ripple_db,
+                                            dac.shelf_rule);
+  r.validated = r.ok && ((dac.validated_types >> static_cast<uint8_t>(type)) & 1u) != 0;
+  return r;
 }
 
 // One side of the transformed section, not inlined (called twice); see docs/FILTERS.md#linkwitz-transform
@@ -697,7 +652,7 @@ static Biquad linkwitz_transform(double sample_rate, double f0, double q0, doubl
 // Calculate linkwitz transform, built where it is returned
 DesignResult design_linkwitz_transform(double sample_rate, double f0, double q0, double fp, double qp) noexcept {
   bool ok = true;
-  DesignResult r{linkwitz_transform(sample_rate, f0, q0, fp, qp, ok), ok};
+  DesignResult r{linkwitz_transform(sample_rate, f0, q0, fp, qp, ok), ok, true};
   if (!r.ok || !all_finite(r.biquad))
     set_failed(r);
   return r;

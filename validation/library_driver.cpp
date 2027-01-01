@@ -15,8 +15,7 @@
 using namespace micro_dsp;
 using micro_dsp::internal::FilterFormula;
 
-// The FilterTypes of reference/profiles.py (PEAKING_EQ_ANALOG_MATCHED is checked with the formulas), each with the
-// width it takes: Q, or a bandwidth in Hz, or none
+// The FilterTypes of reference/profiles.py, each with the width it takes: Q, or a bandwidth in Hz, or none
 enum class Width { Q, BANDWIDTH, NONE };
 static const struct {
   const char *name;
@@ -66,7 +65,7 @@ static DesignResult dac_design(int f, double fs, double freq, double gain, doubl
 
 // FilterFormula (src/design_internal.h) in its enumeration order, without the FILTER_FORMULA_ prefix
 static const char *const FORMULA_NAMES[] = {
-    "ALL_PASS", "EQUALIZER", "PEAKING", "PEAKING_3DB_FROM_PEAK", "PEAKING_ANALOG_MATCHED", "BASS_SHELF",
+    "EQUALIZER", "PEAKING", "PEAKING_3DB_FROM_PEAK", "BASS_SHELF",
     "TREBLE_SHELF", "LOW_SHELF", "HIGH_SHELF", "LOW_PASS_FIRST_ORDER", "HIGH_PASS_FIRST_ORDER", "LOW_PASS",
     "HIGH_PASS", "LOW_PASS_CHEBYSHEV", "HIGH_PASS_CHEBYSHEV", "NOTCH", "NOTCH_RBJ", "BAND_PASS", "BAND_PASS_RBJ",
     "ALL_PASS_FIRST_ORDER", "ALL_PASS_SECOND_ORDER", "ALL_PASS_SECOND_ORDER_RBJ"};

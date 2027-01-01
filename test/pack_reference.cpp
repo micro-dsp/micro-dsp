@@ -15,7 +15,9 @@
 #include <random>
 #include "micro_dsp_formats.h"
 #include "pack_reference.h"
+#include "test_formats.h"
 using namespace micro_dsp;
+using test_formats::FORMATS;
 using pack_reference::largest_of;
 using pack_reference::reference;
 using pack_reference::unit_of;
@@ -143,34 +145,6 @@ static bool scaled_right(const BiquadFormat &f, const Biquad &b, ASign form, con
   return denominator > 0.0L && std::fabs(static_cast<long double>(wx[b0] + wx[b1] + wx[b2]) - target) <=
                                    0.5L + TIE_LSB + std::fabs(target) * std::ldexp(1.0L, -28) / denominator;
 }
-
-static constexpr Coefficient ORDER_A[5] = {Coefficient::COEFFICIENT_B0, Coefficient::COEFFICIENT_B1,
-                                           Coefficient::COEFFICIENT_B2, Coefficient::COEFFICIENT_A1,
-                                           Coefficient::COEFFICIENT_A2};
-static constexpr Coefficient ORDER_B[5] = {Coefficient::COEFFICIENT_A1, Coefficient::COEFFICIENT_A2,
-                                           Coefficient::COEFFICIENT_B0, Coefficient::COEFFICIENT_B1,
-                                           Coefficient::COEFFICIENT_B2};
-
-static constexpr BiquadFormat FORMATS[] = {
-    TI_TAS58XX_EQ_FORMAT,
-    TI_TAS57XX_EQ_FORMAT,
-    TI_TAS57XX_BASS_ENHANCER_FORMAT,
-    TI_AIC32X4_EQ_FORMAT,
-    BiquadFormat{"test", "test", 2, 14, Scale::SCALE_POWER_OF_TWO, 2, Padding::PADDING_NONE, Endian::ENDIAN_LITTLE,
-                 Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, 1, 1}, ORDER_A},
-    BiquadFormat{"test", "test", 3, 21, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_BEFORE, Endian::ENDIAN_LITTLE,
-                 Overflow::OVERFLOW_STRICT, Biquad{1, 1, 1, -1, -1}, ORDER_B},
-    BiquadFormat{"test", "test", 4, 20, Scale::SCALE_FULL_SCALE, 8, Padding::PADDING_AFTER, Endian::ENDIAN_LITTLE,
-                 Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{.25, 4, .5, -.5, 2}, ORDER_B},
-    BiquadFormat{"test", "test", 1, 31, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_NONE, Endian::ENDIAN_BIG,
-                 Overflow::OVERFLOW_STRICT, Biquad{-1, -.5, -1, .5, 2}, ORDER_A},
-    BiquadFormat{"test", "test", 16, 16, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE, Endian::ENDIAN_BIG,
-                 Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, -.5, -1}, ORDER_A},
-    BiquadFormat{"test", "test", 1, 15, Scale::SCALE_FULL_SCALE, 3, Padding::PADDING_BEFORE, Endian::ENDIAN_BIG,
-                 Overflow::OVERFLOW_STRICT, Biquad{1, 1, 1, -1, -1}, ORDER_A},
-    BiquadFormat{"test", "test", 8, 24, Scale::SCALE_POWER_OF_TWO, 5, Padding::PADDING_AFTER, Endian::ENDIAN_LITTLE,
-                 Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, -1, 1, 1, -1}, ORDER_B},
-};
 
 int main() {
   std::mt19937_64 rng(4242);

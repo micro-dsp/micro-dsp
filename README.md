@@ -18,11 +18,13 @@ The docs use these terms:
 The library designs biquads that match the output of the manufacturer's tuning software for three TI DAC families and can
 also design biquads according to industry standard filter formulas (RBJ cookbook). For the TAS58xx (TAS5805M, TAS5825M),
 using 61 biquads exported from the manufacturer's tuning software, the packed biquads are within 1 LSB of the exported
-biquad values, and the response of each biquad is within 0.1 dB of the exported biquad's response or closer to the exact
-filter formula result ([Fixed point](docs/FILTERS.md#fixed-point)). For the TAS57xx (TAS5754M, TAS5756M), the packed
-biquads match the biquads exported from the manufacturer's tuning software for the TAS5754M byte for byte. For the
-TLV320AIC3xxx codecs (TLV320AIC3204), the profile gives every coefficient of 57 exported filters
-([details](docs/ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)).
+biquad values, and the response of each biquad is within 0.1 dB of the exported biquad's response or closer to the
+exact filter formula result ([Fixed point](docs/FILTERS.md#fixed-point)). For the TAS57xx (TAS5754M, TAS5756M), the
+packed biquads match the biquads exported from the manufacturer's tuning software for the TAS5754M byte for byte. For
+the TLV320AIC3xxx codecs (TLV320AIC3204), the profile gives the same 24 bit coefficients as the manufacturer's tuning
+software, rounded as that software rounds them, for the equalizer set by bandwidth, the bass and treble shelves, the
+1st order Butterworth low and high pass, the 2nd order low and high pass (variable Q, Butterworth, Linkwitz-Riley and
+Bessel), the notch and the 2nd order all pass ([details](docs/ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)).
 
 Where to read more:
 
@@ -130,7 +132,6 @@ false for every filter type.
 | `EQUALIZER_BY_Q` | yes | `q` | the profile picks the formula: Zolzer *DAFX* peak filter ("Equalizer (Q Factor)" in the manufacturer's tuning software for TAS58xx), Orfanidis peaking filter with Q measured 3 dB back from the peak ("EQ (Q)" for TAS57xx), or the RBJ cookbook peakingEQ |
 | `EQUALIZER_BY_BANDWIDTH` | yes | `bandwidth_hz` | the profile picks the formula and how the bandwidth becomes a Q ("Equalizer (Bandwidth)" for TAS58xx, "EQ (bandwidth)" for TAS57xx, "EQ" for TLV320AIC3xxx) |
 | `PEAKING_EQ` | yes | `q` | RBJ cookbook peakingEQ ("Peaking EQ" for TAS58xx) |
-| `PEAKING_EQ_ANALOG_MATCHED` | yes | `q` | Q as `PEAKING_EQ`; the response of the RBJ analog peak up to Nyquist (Orfanidis 1997), a cut the exact inverse of the boost; never further from the analog filter than `PEAKING_EQ`, and much closer for a centre above 4 kHz at 48 kHz |
 | `BASS_SHELF`, `TREBLE_SHELF` | yes | none | RBJ cookbook shelf at Q 1/sqrt(2); the profile's shelf rule says where the frequency is: the half gain point, or the point 3 dB short of the full gain beyond +-6 dB ("Bass Shelf" / "Treble Shelf" in the manufacturer's tuning software for TAS58xx) |
 | `LOW_SHELF`, `HIGH_SHELF` | yes | `q` | RBJ cookbook |
 | `BUTTERWORTH_LOW_PASS_1`, `BUTTERWORTH_HIGH_PASS_1` | yes, pass band level | none | Mitra 1st order Butterworth (6 dB per octave), -3 dB at the frequency |
@@ -142,6 +143,12 @@ false for every filter type.
 | `NOTCH`, `BAND_PASS` | no | `bandwidth_hz` | the profile picks the formula: Mitra (Q = frequency / bandwidth_hz, the band pass centred) or RBJ cookbook (0 dB peak BPF, not centred) |
 | `ALL_PASS_1` | no | none | Mitra 1st order all pass, -90 degrees at the frequency |
 | `ALL_PASS_2` | no | `bandwidth_hz` | 2nd order all pass, -180 degrees at the frequency; Mitra or RBJ cookbook APF as the profile picks |
+
+A design's result also says whether it is confirmed against its primary source, as `validated`
+([details](docs/API.md#validated)). For a DAC's profile, it is true for the filter types that match exports of the
+manufacturer's tuning software. `STANDARD_PROFILE`, the gain biquad and the Linkwitz transform are designed according to
+published formulas, which the library's tests and validation check against, so `validated` is true for each of these
+designs that returns `ok` true.
 
 The flat biquad and a gain are not filter types: `FLAT_BIQUAD` is the flat biquad as a constant, and
 `design_gain_biquad()` designs a biquad that only scales ([Crossover and alignment helpers](#crossover-and-alignment-helpers)).
@@ -160,8 +167,7 @@ impossible inputs are:
 - both `q` and `bandwidth_hz` given;
 - a frequency that is not between 0 and Nyquist;
 - a band wider than everything up to Nyquist. For the notch, band pass, all pass and the Orfanidis equalizer, that is
-  a half bandwidth w0 / 2Q of 90 degrees or more. For the analog matched peaking, it is a half bandwidth of its analog
-  band edges of 90 degrees or more;
+  a half bandwidth w0 / 2Q of 90 degrees or more;
 - a centred band pass that reaches below 0 Hz or above Nyquist.
 
 Fixed point rounding limits the low end: at low frequencies relative to the sample rate, rounding can no longer place
@@ -186,6 +192,10 @@ const DesignResult d = design_biquad(96000.0, TI_TAS58XX_PROFILE, FilterType::FI
 uint8_t bytes[MAX_PACKED_BIQUAD_BYTES];
 const PackResult r = pack_biquad(TI_TAS58XX_EQ_FORMAT, d.biquad, bytes);  // r.bytes_written is 20 for the TAS58xx
 ```
+
+A firmware made for one DAC can name the format in the call instead,
+`pack_biquad<TI_TAS58XX_EQ_FORMAT>(d.biquad, bytes)`. The bytes are the same and the code is smaller
+([pack_biquad](docs/API.md#pack_biquad)).
 
 The table below lists the biquad formats `pack_biquad()` takes and, for each one, the DSP and the biquads it is for.
 The TAS57xx and the TLV320AIC3204 store b0 in 1.23 (-1 to just under 1), so every boost is scaled down to fit and its level drops by
@@ -328,10 +338,10 @@ const DesignResult align = design_biquad(96000.0, STANDARD_PROFILE, FilterType::
 
 - ESP-IDF: add it from the ESP Component Registry
   ([micro-dsp/micro-dsp](https://components.espressif.com/components/micro-dsp/micro-dsp)) with
-  `idf.py add-dependency "micro-dsp/micro-dsp^0.4.1"`, which adds it to the project's `idf_component.yml`, or copy it
+  `idf.py add-dependency "micro-dsp/micro-dsp^0.5.1"`, which adds it to the project's `idf_component.yml`, or copy it
   into the project's `components/` folder; it is tested with ESP-IDF 5.5.4 and 6.1.1 and needs 5.5.4 or later.
 - ESPHome (ESP-IDF framework): in the external component's `__init__.py`, call
-  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.4.1")` from `esphome.components.esp32`.
+  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.5.1")` from `esphome.components.esp32`.
 - PlatformIO, any framework including Arduino: add it to `lib_deps` (`library.json`); it builds with C++20, and the code
   that includes it needs C++20 too (`build_unflags = -std=gnu++17`, `build_flags = -std=gnu++20`).
 - Other builds: compile `src/micro_dsp.cpp` and `src/micro_dsp_response.cpp` with `include/` on the include path
@@ -350,8 +360,9 @@ a fixed set of profiles (known when it is compiled, not chosen at run time), can
 compiled with. `<FILTER_TYPE>` is the `FilterType` value without `FILTER_TYPE_`, for example
 `-DMICRO_DSP_WITH_EQUALIZER_BY_Q` and `-DMICRO_DSP_WITH_LOW_SHELF`. `<PROFILE>` is the profile's name without `_PROFILE`,
 for example `-DMICRO_DSP_WITH_PROFILE_TI_TAS58XX`. The build holds the formulas that the selected filter types use on the
-selected profiles. A firmware that packs for the TAS58xx EQ only can also add the flag
-`-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ`, which makes `pack_biquad()` smaller. Where the flags go depends on the build:
+selected profiles. Naming the biquad format in the call, `pack_biquad<TI_TAS58XX_EQ_FORMAT>(biquad, bytes)`, makes
+`pack_biquad()` smaller and needs no flag ([pack_biquad](docs/API.md#pack_biquad)). Where the flags go depends on the
+build:
 
 - PlatformIO: add them to the `build_flags` line of `platformio.ini`.
 - ESP-IDF: add them in the project's `CMakeLists.txt` with
@@ -360,11 +371,11 @@ selected profiles. A firmware that packs for the TAS58xx EQ only can also add th
   writes ESPHome's `defines.h`, which the library does not read).
 
 Filter types and formulas not built are left out of the code and give `ok` false with the flat biquad ([build
-options](docs/API.md#build-options)). Measured with version 0.3.0 on an ESP32 (ESP-IDF 6.1.1, `-Os`), the design code a
-firmware links (`design_biquad()` with what it calls, linked alone with `--gc-sections`, the maths library's functions
-not included) is about 9.1 KB with every filter type on every profile, about 4.6 KB with the equalizer by Q, the low and
-high shelf and the low and high pass on `TI_TAS58XX_PROFILE` only, and about 2.8 KB with the equalizer by Q alone on
-that profile; on an ESP32-S3 it is within 10 bytes of these.
+options](docs/API.md#build-options)). With version 0.5.0 on an ESP32 (GCC 15.2, `-Os`), the design code in
+a linked firmware (`design_biquad()` with what it calls, linked with `--gc-sections`, the maths library's functions not
+included) is about 6.7 KB with every filter type on every profile, about 3.7 KB with the equalizer by Q, the low and high
+shelf and the low and high pass on `TI_TAS58XX_PROFILE` only, and about 2.5 KB with the equalizer by Q alone on that
+profile; on an ESP32-S3 it is within 10 bytes of these.
 
 ### Chips, tasks and stack
 
@@ -378,9 +389,11 @@ that profile; on an ESP32-S3 it is within 10 bytes of these.
   ([details](docs/API.md#tasks-interrupts-and-stack)).
 
 Double precision is used throughout because a float's 24 bit mantissa cannot hold the 27 fraction bits of a 5.27
-coefficient. The library has its own sin and cos for its range of angles (fdlibm's kernels, in `src/trig.h`), which are
-much smaller in flash than the maths library's sin and cos, so from the maths library it uses only exp and sqrt, and
-atan, which only `all_pass_frequency_from_delay()` calls.
+coefficient of the TAS58xx. A float can hold the 23 fraction bits of the TAS57xx's and the TLV320AIC3204's 1.23
+coefficients; double precision is used for them too, so that one set of formulas, as published, serves every DAC. The
+library has its own sin and cos for its range of angles (fdlibm's kernels, in `src/trig.h`), which are much smaller in
+flash than the maths library's sin and cos, so from the maths library it uses only exp and sqrt, and atan, which only
+`all_pass_frequency_from_delay()` calls.
 
 ## Why more than Espressif's ESP-DSP library is needed
 

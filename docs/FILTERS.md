@@ -16,7 +16,6 @@ double precision arithmetic where the gain is significant and the effect on memo
 - [Conventions](#conventions), [how a DAC's filters are chosen](#how-a-dacs-filters-are-chosen)
 - Filter types: [equalizer](#equalizer), [peaking](#peaking),
   [peaking measured 3 dB from the peak](#peaking-measured-3-db-from-the-peak),
-  [peaking matched to its analog response](#peaking-matched-to-its-analog-response),
   [Q of the three peak filters](#q-of-the-three-peak-filters), [bass and treble shelf](#bass-and-treble-shelf),
   [low and high shelf](#low-and-high-shelf), [1st order filters](#1st-order-filters),
   [low and high pass](#low-and-high-pass), [Chebyshev low and high pass](#chebyshev-low-and-high-pass),
@@ -36,9 +35,9 @@ Every filter is returned in the textbook form, normalised so a0 = 1:
     H(z) = (b0 + b1 z^-1 + b2 z^-2) / (1 + a1 z^-1 + a2 z^-2)
 
 w0 = 2 pi f0 / Fs is the frequency in radians per sample. Double precision is used throughout, because a 5.27
-coefficient has 27 fraction bits, more than a float's 24 bit mantissa. `pack_biquad()` then applies the biquad format,
-which holds how the DSP stores the coefficients (signs, scaling, order and number format). Code that holds a1 and a2
-negated passes `ASign::A_SIGN_NEGATED` to `pack_biquad()`.
+coefficient of the TAS58xx has 27 fraction bits, more than a float's 24 bit mantissa. `pack_biquad()` then applies the
+biquad format, which holds how the DSP stores the coefficients (signs, scaling, order and number format). Code that
+holds a1 and a2 negated passes `ASign::A_SIGN_NEGATED` to `pack_biquad()`.
 
 The labels O1 to O4, S8 and S9 (speed) and S1 to S7 (flash size) mark the optimisations for microcontrollers without
 double precision hardware ([OPTIMIZATIONS.md](OPTIMIZATIONS.md)). Each gives exactly the same fixed point coefficients
@@ -53,7 +52,6 @@ Each [FilterType](API.md#filtertype) is one of these formulas with a Q, which th
 | Zolzer equalizer | U. Zolzer (ed.), *DAFX: Digital Audio Effects*, section 2.3.2 "Peak Filters" | bandwidth term t = pi fb / Fs, not prewarped; fb = f0 / Q; a cut uses V0 in the all pass coefficient |
 | RBJ peaking equalizer | R. Bristow-Johnson, *Cookbook formulae for audio EQ biquad filter coefficients* (the "RBJ cookbook"), peakingEQ | as published |
 | Orfanidis equalizer, 3 dB from the peak | S. J. Orfanidis, *Introduction to Signal Processing*, 1996, section 11.4, eq. (11.4.6) | bandwidth f0 / Q measured 3 dB back from the peak |
-| Peaking matched to its analog response | S. J. Orfanidis, "Digital Parametric Equalizer Design with Prescribed Nyquist-Frequency Gain", JAES 45(6), 1997, Appendix B | the RBJ peak's analog response, matched up to Nyquist; Q as the RBJ peaking equalizer; the gain at Nyquist is the analog filter's, with the bandwidth gain sqrt(G1 G) |
 | Bass shelf and treble shelf | RBJ cookbook analog shelf at Q = 1/sqrt(2), bilinear frequency mapping | the frequency is the half gain point up to +-6 dB, the point 3 dB short of the full gain beyond (the TAS58xx rule; the profile's shelf rule picks it) |
 | Low shelf and high shelf | RBJ cookbook, lowShelf / highShelf, Q form | as published |
 | 1st order low pass and high pass | Mitra, section 4.5 | the frequency is the -3 dB point |
@@ -122,10 +120,12 @@ Zolzer has t = tan(pi fb / Fs) with the bandwidth fb = f0 / Q. The biquads the m
 outputs match t = pi fb / Fs, the small-angle form without the tan, so the library uses that convention.
 
 The published, prewarped form is the same filter with a different Q. So a bandwidth on the prewarped axis is converted
-to a Q first: Q = pi f0 / (Fs tan(pi fb / Fs)), which makes t = tan(pi fb / Fs). The TAS57xx's equalizer by bandwidth
-uses this conversion: `design_biquad()` with `FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH` on `TI_TAS57XX_PROFILE`, whose
-`bandwidth_to_q` is `BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED` and whose `equalizer_by_bandwidth` is the Zolzer equalizer. Its biquads match the output of the manufacturer's tuning software for the TAS5754M
-exactly.
+to a Q first: Q = pi f0 / (Fs tan(pi fb / Fs)), which makes t = tan(pi fb / Fs). The equalizer by
+bandwidth of the TAS57xx and of the TLV320AIC3xxx uses this conversion: `design_biquad()` with
+`FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH` on `TI_TAS57XX_PROFILE` or `TI_AIC3XXX_PROFILE`, whose `bandwidth_to_q`
+is `BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED` and whose `equalizer_by_bandwidth` is the Zolzer equalizer. Its biquads match
+the output of the manufacturer's tuning software for the TAS5754M and for the TLV320AIC3xxx
+([Accuracy](#accuracy)).
 
 ## Peaking
 
@@ -150,60 +150,6 @@ and bandwidth Dw = w0 / Q measured at the level GB:
 GB is 3 dB back from the peak (G x 10^(-+3 / 20)) when the gain is more than 3 dB. Otherwise GB is the arithmetic
 mean GB^2 = (1 + G^2) / 2 (Orfanidis problem 11.4), because a peak under 3 dB has no point 3 dB back from it. At 0 dB
 the square root is 0 / 0, and the filter is flat whatever beta is. The library uses beta = 1, so b = a.
-
-## Peaking matched to its analog response
-
-`FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED` takes the gain and Q of `FILTER_TYPE_PEAKING_EQ`, the RBJ peaking equalizer, and
-gives the response of the analog filter the RBJ cookbook starts from, up to Nyquist. The bilinear transform of the RBJ
-peaking equalizer ends at 0 dB at Nyquist; this filter ends at the analog filter's gain there. It is the digital
-equalizer of Orfanidis (JAES 45(6), 1997) with the Nyquist gain set to the analog filter's, and the bandwidth gain he
-recommends for it (his section 5). The analog filter, with s in units of w0:
-
-    H(s) = (s^2 + s A / Q + 1) / (s^2 + s / (A Q) + 1),  A = 10^(gain / 40),  G = A^2 = 10^(|gain| / 20)
-
-The design of a boost (G above 1), with p = G^2 and x = (pi / w0)^2:
-
-    G1^2 = ((1 - x)^2 + x G / Q^2) / ((1 - x)^2 + x / (G Q^2))        the analog filter's gain at Nyquist
-    GB^2 = G1 G                                                       the bandwidth gain (Orfanidis section 5)
-    dw = w0 sqrt((G - G1) / (Q^2 (G1 G - 1)))                         the analog band edges at the level GB
-    r = sqrt((p - G1^2) / (p - 1)),  W^2 = r tan(w0 / 2)^2
-    s = sqrt((GB^2 - 1)(GB^2 - G1^2)),  D1 = (1 + (GB^2 - 1) W^2 / s) tan(dw / 2)
-    C = (GB^2 - G1^2) D1^2 - 2 W^2 (GB^2 - G1 - s),  D = 2 W^2 (p - G1 - (p - 1) r)
-    A' = sqrt((C + D) / (p - GB^2)),  B' = sqrt((p C + GB^2 D) / (p - GB^2)),  n = 1 + W^2 + A'
-    b0 = (G1 + W^2 + B') / n,  b1 = -2 (G1 - W^2) / n,  b2 = (G1 + W^2 - B') / n
-    a1 = -2 (1 - W^2) / n,  a2 = (1 + W^2 - A') / n
-
-These are Orfanidis's equations (16), (17) and (20) with G0 = 1, written for this analog filter (his Appendix B,
-`peq.m`, is the reference in `test/reference_design.cpp`). A cut is the inverse of the boost of the same dB (his eq.
-39): with b0, b1, b2, a1, a2 of that boost, the cut is 1 / b0, a1 / b0, a2 / b0 over b1 / b0, b2 / b0, so a boost and a
-cut of the same Q and frequency make a flat response. 0 dB gives the flat biquad. The half bandwidth dw / 2 must be
-below 90 degrees, as for the other bandwidth filters (see [impossible inputs](#impossible-inputs)).
-
-The gain at the frequency is the set gain, the gain at DC is 0 dB, and the gain at Nyquist is the analog filter's.
-The largest difference in dB from the analog response (20 Hz to Nyquist) at 48 kHz and Q 1.414, from
-`test/analog_match.cpp`, which also checks, over 2,304 settings (6 sample rates from 32 to 192 kHz, centres from 0.002
-to 0.45 of the sample rate, 8 gains from -24 to +24 dB, 6 Q from 0.3 to 10), that no setting is further from the analog
-response than the RBJ peaking equalizer:
-
-| Centre | +6 dB RBJ | +6 dB matched | +12 dB RBJ | +12 dB matched |
-|---|---|---|---|---|
-| 2000 Hz | 0.05 | 0.01 | 0.10 | 0.03 |
-| 4000 Hz | 0.21 | 0.05 | 0.41 | 0.11 |
-| 8000 Hz | 0.85 | 0.15 | 1.60 | 0.32 |
-| 12000 Hz | 1.89 | 0.28 | 3.55 | 0.53 |
-| 16000 Hz | 3.30 | 0.51 | 6.23 | 0.92 |
-
-The match is of the magnitude response from DC to Nyquist; the phase is not matched (Särkkä and Huovilainen, IEEE
-TASLP 19(8), 2011, show the phase of Orfanidis's design leaving the analog filter's from about 13 kHz in their example).
-The coefficients agree with an 80 digit calculation to 1e-11 for gains from 0.001 dB, and to 5e-16 for centres from 5 Hz
-at 96 and 192 kHz. On an ESP32 the design adds about 1.3 KB of flash when built (it is left out by defining
-`MICRO_DSP_SELECTED_FILTER_TYPES` without `MICRO_DSP_WITH_PEAKING_EQ_ANALOG_MATCHED`, see [build options](#build-options)).
-
-Sources: S. J. Orfanidis, "Digital Parametric Equalizer Design with Prescribed Nyquist-Frequency Gain", JAES 45(6),
-444-455, 1997; V. Välimäki and J. D. Reiss, "All About Audio Equalization: Solutions and Frontiers", Applied Sciences
-6(5), 129, 2016 (section 5.2, the analog matched equalizer); M. Vicanek, "Matched Second Order Digital Filters", 2016
-(the Orfanidis peak in his section 3.3); L. de Soras, "Comparison of 2nd-Order Filter Designs with Analog-Matched
-Magnitude Response", 2025.
 
 ## Q of the three peak filters
 
@@ -391,8 +337,7 @@ Every design function returns `ok` false with the flat biquad, never a broken fi
 - the frequency is not above 0 and below Nyquist;
 - the gain or ripple is not a finite number, or, for the Chebyshev types, the ripple is not above 0;
 - for the types with a Q, the Q is not a finite positive number;
-- for the notch, band pass, all pass and 3 dB peaking, the half bandwidth w0 / 2Q is 90 degrees or more, and for
-  `FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED`, the half bandwidth dw / 2 of its analog band edges is 90 degrees or more;
+- for the notch, band pass, all pass and 3 dB peaking, the half bandwidth w0 / 2Q is 90 degrees or more;
 - for the centred band pass, the band reaches below 0 Hz or above Nyquist;
 - any of the five coefficients is not a finite number, for example from an absurd gain.
 
@@ -619,10 +564,10 @@ TAS58xx manufacturer's tuning software, the library's fixed point coefficients a
 coefficients, and the response of each biquad is within 0.1 dB of the exported biquad's response or closer to the exact
 filter formula result ([Accuracy](#accuracy)).
 
-The rule applies to a side whose factors are the same power of two, as in `TI_TAS58XX_EQ_FORMAT`. The TAS57xx formats,
-whose factors differ between b0 and b1, keep each coefficient rounded on its own. A sum or a derived coefficient that
-would not fit the format also keeps each coefficient rounded on its own. That happens for a large gain far from 0 Hz,
-where one step in the sum makes no difference.
+The rule applies to a side whose factors are the same power of two, as in `TI_TAS58XX_EQ_FORMAT`. The TAS57xx formats
+and `TI_AIC32X4_EQ_FORMAT`, whose factors differ between b0 and b1, keep each coefficient rounded on its own. A sum or a
+derived coefficient that would not fit the format also keeps each coefficient rounded on its own. That happens for a
+large gain far from 0 Hz, where one step in the sum makes no difference.
 
 Packing: `pack_biquad()` works in double precision, in one path. Each coefficient is multiplied by its factor
 (+-2^k, exact) and by the format's unit, and rounded to a fixed point coefficient. The numerator's scale (below) is
@@ -719,7 +664,8 @@ What sets these frequencies:
   `pack_biquad()` returns `ok` false when rounding would make the filter unstable.
 - **The ratio to the sample rate.** What counts is f / Fs: 31 Hz at 96 kHz is as hard as 15.5 Hz at 48 kHz. The
   TAS58xx runs its DSP at 88.2 kHz with input of the 44.1 kHz family and at 96 kHz otherwise, about twice the
-  frequency of a 48 kHz DSP of the same format, and the TAS57xx at the input rate.
+  frequency of a 48 kHz DSP of the same format, and the TAS57xx and the TLV320AIC3204 at the
+  input rate.
 - **The settings.** The "All Settings" columns are set by the settings at the ends of the ranges: Q 20 for the peaking
   types, the shelves and the band filters (the narrowest filters, whose poles are closest to the unit circle), Q 0.1
   to 0.3 for the low pass, and mostly a gain of +-18 to +-24 dB. For example the equalizer at 96 kHz is 23 Hz in
@@ -762,10 +708,9 @@ Settings columns use gains -24 to +24 dB and Q 0.1 to 20.
 
 Each row is one formula, named as `test/range_tests.cpp` prints it. [Conventions](#conventions) lists the formulas, and
 [ADDING_A_DAC.md](ADDING_A_DAC.md) the formula each `FilterType` uses on each profile. `EQUALIZER` is the Zolzer
-equalizer, `PEAKING` the RBJ peaking equalizer, `PEAKING_3DB_FROM_PEAK` the Orfanidis equalizer and
-`PEAKING_ANALOG_MATCHED` the peaking matched to its analog response. `LOW_PASS` and `HIGH_PASS` are the 2nd order low
-and high pass, the `FIRST_ORDER` rows the 1st order filters, and `NOTCH`, `BAND_PASS` and `ALL_PASS_SECOND_ORDER` the
-Mitra formulas, with `_RBJ` the RBJ cookbook's.
+equalizer, `PEAKING` the RBJ peaking equalizer and `PEAKING_3DB_FROM_PEAK` the Orfanidis equalizer. `LOW_PASS` and
+`HIGH_PASS` are the 2nd order low and high pass, the `FIRST_ORDER` rows the 1st order filters, and `NOTCH`, `BAND_PASS`
+and `ALL_PASS_SECOND_ORDER` the Mitra formulas, with `_RBJ` the RBJ cookbook's.
 
 <table>
 <tr><th rowspan="3">Type</th><th colspan="8" align="center" style="text-align:center">Lowest frequency (Hz) within 0.1 dB</th></tr>
@@ -774,7 +719,6 @@ Mitra formulas, with `_RBJ` the RBJ cookbook's.
 <tr><td><code>EQUALIZER</code></td><td align="right">10</td><td align="right">15</td><td align="right">12</td><td align="right">23</td><td align="right">41</td><td align="right">83</td><td align="right">47</td><td align="right">83</td></tr>
 <tr><td><code>PEAKING</code></td><td align="right">15</td><td align="right">36</td><td align="right">18</td><td align="right">36</td><td align="right">47</td><td align="right">110</td><td align="right">63</td><td align="right">110</td></tr>
 <tr><td><code>PEAKING_3DB_FROM_PEAK</code></td><td align="right">15</td><td align="right">27</td><td align="right">18</td><td align="right">23</td><td align="right">72</td><td align="right">110</td><td align="right">110</td><td align="right">110</td></tr>
-<tr><td><code>PEAKING_ANALOG_MATCHED</code></td><td align="right">15</td><td align="right">36</td><td align="right">18</td><td align="right">36</td><td align="right">47</td><td align="right">110</td><td align="right">55</td><td align="right">110</td></tr>
 <tr><td><code>BASS_SHELF</code></td><td align="right">7</td><td align="right">8</td><td align="right">8</td><td align="right">8</td><td align="right">31</td><td align="right">31</td><td align="right">36</td><td align="right">36</td></tr>
 <tr><td><code>TREBLE_SHELF</code></td><td align="right">7</td><td align="right">31</td><td align="right">8</td><td align="right">27</td><td align="right">55</td><td align="right">96</td><td align="right">55</td><td align="right">127</td></tr>
 <tr><td><code>LOW_SHELF</code><br><code>HIGH_SHELF</code></td><td align="right">18</td><td align="right">36</td><td align="right">20</td><td align="right">41</td><td align="right">55</td><td align="right">127</td><td align="right">63</td><td align="right">127</td></tr>
@@ -821,7 +765,6 @@ in step with it (`test/range_tests.cpp --table`, with 100 random Q and ripples p
 <tr><td><code>EQUALIZER</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td></tr>
 <tr><td><code>PEAKING</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td></tr>
 <tr><td><code>PEAKING_3DB_FROM_PEAK</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td></tr>
-<tr><td><code>PEAKING_ANALOG_MATCHED</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td></tr>
 <tr><td><code>BASS_SHELF</code></td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">24.0</td></tr>
 <tr><td><code>TREBLE_SHELF</code></td><td align="right">18.0</td><td align="right">24.0</td><td align="right">18.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">20.9</td><td align="right">0.0</td><td align="right">11.9</td></tr>
 <tr><td><code>LOW_SHELF</code><br><code>HIGH_SHELF</code></td><td align="right">18.0</td><td align="right">24.0</td><td align="right">18.0</td><td align="right">24.0</td><td align="right">0.0</td><td align="right">19.1</td><td align="right">0.0</td><td align="right">17.9</td></tr>
@@ -867,10 +810,10 @@ The checks against the exports of the manufacturer's tuning software are as foll
   or closer to the exact filter formula result. Other sample rates follow the same formulas.
 - The TAS57xx formats: checked against biquads exported from the manufacturer's tuning software for the TAS5754M, byte
   for byte.
-- The TLV320AIC3xxx profile: 57 filters exported from the manufacturer's tuning software, which rounds toward zero to 16
-  bits. The profile's biquads rounded that way give every exported word. The library rounds to nearest, to 24 bits, and
-  the response of its fixed point coefficients is within 0.1 dB of the exported biquad's or closer to the exact filter
-  formula result.
+- The TLV320AIC3xxx profile: 79 filters exported from the manufacturer's tuning software, 24 of them in 24 bit words,
+  which it rounds toward zero. The profile's biquads rounded that way give every exported word. The library rounds to
+  nearest, to 24 bits, and the response of its fixed point coefficients is within 0.1 dB of the exported biquad's or
+  closer to the exact filter formula result.
 - A TAS58xx input mixer gain (9.23) is `to_fixed_word(db_to_linear(gain_db), 23)`. At -10, +8 and +18 dB, and for every
   gain from -109 dB up, it equals the value the manufacturer's tuning software outputs. At the lowest setting, -110 dB,
   the value is 0 and differs. Write the value most significant byte first. The channel volume (9.23) is the same,

@@ -46,7 +46,6 @@ struct Type {
 };
 
 static const Type TYPES[] = {
-    {FilterFormula::FILTER_FORMULA_ALL_PASS, "ALL_PASS", false, false},
     {FilterFormula::FILTER_FORMULA_EQUALIZER, "EQUALIZER", true, false},
     {FilterFormula::FILTER_FORMULA_PEAKING, "PEAKING", true, false},
     {FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK, "PEAKING_3DB_FROM_PEAK", true, false},

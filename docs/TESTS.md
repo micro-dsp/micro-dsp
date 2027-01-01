@@ -88,15 +88,15 @@ Each of the following tests checks one feature against a plain calculation of it
 | `test/a_sign.cpp` | A biquad held with a1 and a2 negated (`ASign::A_SIGN_NEGATED`) gives exactly the bytes of the standard form, for every format and filter type. |
 | `test/format_constants.cpp` | The constants a `BiquadFormat` works out when it is compiled equal those it works out at run time, for the built-in formats and formats of other layouts. |
 | `test/pack_reference.cpp` | `pack_biquad()` gives the same bytes as a plain pack written for the test (`test/pack_reference.h`), in double precision with `std::round`, including rounding ties, the edges of the number range and the stability boundary. |
+| `test/named_format.cpp` | `pack_biquad<FORMAT>()` gives the same result and bytes as the plain pack and as `pack_biquad(format, ...)`, for 200,000 random biquads in each built-in format, with both signs, and refuses a buffer that is too short. |
 | `test/peak_search.cpp` | `search_peak_gain_db()` finds the same peak as a separately written search in double precision (`test/double_peak_search.h`), within 3e-5 dB, and is never more than 0.01 dB below a dense scan of 4096 steps per octave. The chains include ten narrow boosts and bands up to Q 50. The same checks run on the highest level along the chain (`along` true), against the reference along the chain and a dense scan of the level after each biquad, and on a chain too large for single precision, which the search sweeps in double precision. A refused search gives NaN for both the gain and the frequency. |
 | `test/constants.cpp` | The library's mathematical constants are the same doubles as `std::numbers`, bit for bit. |
 | `test/edge_inputs.cpp` | About two million impossible or extreme inputs (infinity, NaN, absurd gains, Q and ripple, short buffers, random bit patterns) give `ok` false, 0 or the flat biquad, and never a crash, a hang or a coefficient that is not finite. |
 | `test/fast_math.cpp` | Built with `-ffast-math -ffinite-math-only`, library included, NaN and infinity still give `ok` false, because the library reads the bits of the double ([FILTERS.md](FILTERS.md#nan)). |
 | `test/octaves.cpp` | The band pass made with `q_from_octaves()` has its -3 dB edges the given number of octaves apart, within 0.5 % for bands up to 1 octave. |
-| `test/analog_match.cpp` | The peaking matched to its analog response (`FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED`) has the gain of the analog peak at its centre and at Nyquist, a boost and the cut of the same size cancel, and it is never further from the analog response than the RBJ peak. |
 | `test/all_pass_delay.cpp` | The 1st order all pass at the frequency `all_pass_frequency_from_delay()` returns has the phase of the true delay at the chosen frequency, and impossible inputs give 0. |
 | `test/response.cpp` | `calculate_gain_db()` equals the transfer function calculated directly in long double complex arithmetic; the Linkwitz transform, the gain biquad and the delay helper match their targets. |
-| `test/dac_profiles.cpp` | `design_biquad()` gives, for each filter type on each DAC profile, exactly the formula and Q that [ADDING_A_DAC.md](ADDING_A_DAC.md) lists, with the width converted as [API.md](API.md#design_biquad) says. |
+| `test/dac_profiles.cpp` | `design_biquad()` gives, for each filter type on each DAC profile, exactly the formula and Q that [ADDING_A_DAC.md](ADDING_A_DAC.md) lists, with the width converted as [API.md](API.md#design_biquad) says; and `validated` is true for exactly the filter types the Source columns there give as exports. |
 | `test/filter_settings.cpp` | The rules of `FilterSettings`: both `q` and `bandwidth_hz` given is refused for every filter type, the width a filter type takes must be a finite number above 0, a width it does not take is ignored when 0, the gain and the ripple must be finite on every call, and the Chebyshev ripple must be above 0. |
 | `test/c_interface.cpp` | The C interface gives the same doubles and bytes as the C++ functions for every filter type. Its calls are made from `test/c_interface_calls.c`, compiled as C99, which also shows the header is valid C. |
 
@@ -117,12 +117,6 @@ filter type gives on each profile, and which formulas a build holds: those of a 
 profile, and those of a selected filter type that is the same formula on every profile. Every filter type on every
 profile must give `ok` true when its formula is built, and `ok` false with the flat biquad when it is not, and a profile of
 the caller's own must work for the formulas that are built.
-
-`test/format_option.cpp` is built without a format define, with each of `-DMICRO_DSP_WITH_FORMAT_TI_TAS58XX_EQ`,
-`-DMICRO_DSP_WITH_FORMAT_TI_TAS57XX_EQ` and `-DMICRO_DSP_WITH_FORMAT_TI_AIC32X4_EQ`, and with the first and either of
-the others. It packs 200,000 random biquads in each of the four built-in
-formats and a copy of the TAS58xx EQ format. A format that is built must give the result and bytes of the reference
-(`test/pack_reference.h`), and one that is not must give `ok` false and write nothing.
 
 ### Compile checks and lint
 

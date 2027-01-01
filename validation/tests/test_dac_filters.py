@@ -3,35 +3,22 @@
 """micro-dsp's filter types against the formulas of reference/. The library's design_biquad(FilterType, ...) is run
 for every FilterType in every DAC profile over a grid (library_driver.cpp, built and run for each test run, with the
 Linkwitz transform and all_pass_frequency_from_delay). Each design must equal the profile's design in
-reference/profiles.py to DESIGN_RELATIVE: each coefficient within it of the larger of 1 and its value, and each side's
-sum (b0 + b1 + b2, 1 + a1 + a2: what sets a low filter's response) within it of its own size plus SUM_FLOOR; or be
-the flat biquad exactly where docs/FILTERS.md lists an impossible input ("Impossible inputs"). The delay helper is
-held to 1e-9.
+reference/profiles.py to the limits of reference/limits.py: each coefficient within DESIGN_RELATIVE of the larger of 1
+and its value, and each side's sum (b0 + b1 + b2, 1 + a1 + a2: what sets a low filter's response) within it of its own
+size plus SUM_FLOOR; or be the flat biquad exactly where docs/FILTERS.md lists an impossible input ("Impossible
+inputs"). The delay helper is held to 1e-9.
 """
 
 import pytest
 from mpmath import mp, mpf
 
 from reference import library, profiles, recipes as r
+from reference.limits import FLAT, within_limits
 
 DATA = library.outputs()
 CASES = [k for k in DATA["cases"] if "profile" in k]
 LINKWITZ = [k for k in DATA["cases"] if k.get("function") == "linkwitz_transform"]
-FLAT = [1, 0, 0, 0, 0]
 TOLERANCE = 1e-9  # double precision against 50 digits
-DESIGN_RELATIVE = 1e-12  # a design against 50 digits (a coefficient, and each side's sum)
-# A sum near 0 (a high pass's numerator) is held to this times the larger of 1 and the side's largest coefficient:
-# the rounding of that coefficient is what remains in the sum
-SUM_FLOOR = 1e-15
-
-
-def within_limits(ours, library):
-    """The library's design against the formula's: the coefficients, and each side's sum."""
-    if any(abs(float(x) - y) > DESIGN_RELATIVE * max(1.0, abs(y)) for x, y in zip(ours, library)):
-        return False
-    sides = ((ours[:3], library[:3]), ([1, ours[3], ours[4]], [1, library[3], library[4]]))
-    return all(abs(float(sum(x)) - sum(y)) <= DESIGN_RELATIVE * abs(float(sum(x))) + SUM_FLOOR * max(1.0, *map(abs, y))
-               for x, y in sides)
 
 
 def impossible(case):

@@ -22,6 +22,7 @@ extern "C" {
 typedef struct {
   micro_dsp_biquad biquad;
   bool ok;
+  bool validated;  // as micro_dsp::DesignResult::validated
 } micro_dsp_design_result;
 
 /// Scale micro_dsp_to_fixed_word multiplies by, as micro_dsp::Scale
@@ -38,7 +39,6 @@ typedef enum {
   MICRO_DSP_FILTER_TYPE_EQUALIZER_BY_Q = 0,
   MICRO_DSP_FILTER_TYPE_EQUALIZER_BY_BANDWIDTH,
   MICRO_DSP_FILTER_TYPE_PEAKING_EQ,
-  MICRO_DSP_FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED,
   MICRO_DSP_FILTER_TYPE_BASS_SHELF,
   MICRO_DSP_FILTER_TYPE_TREBLE_SHELF,
   MICRO_DSP_FILTER_TYPE_LOW_SHELF,
@@ -75,7 +75,7 @@ extern const micro_dsp_dac_profile *const micro_dsp_ti_aic3xxx_profile;
 // NOLINTNEXTLINE(readability-identifier-naming): the C name
 extern const micro_dsp_biquad micro_dsp_flat_biquad;
 
-/// MICRO_DSP_VERSION, for example "0.4.1"
+/// MICRO_DSP_VERSION, for example "0.5.0"
 const char *micro_dsp_version(void);
 
 /// micro_dsp::design_biquad(); dac NULL means micro_dsp_standard_profile, settings NULL gives ok false
