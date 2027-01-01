@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <limits>
 
+#include "design_internal.h"
 #include "double_bits.h"
 #include "micro_dsp.h"
 #include "trig.h"
@@ -15,6 +16,7 @@
 
 namespace micro_dsp {
 
+using internal::all_finite;
 using internal::finite;
 using internal::is_nan;
 using internal::positive;
@@ -94,13 +96,11 @@ static double sin2_half_w_of(double frequency, double sample_rate) {
   return sin_half * sin_half;
 }
 
-static bool valid_rate(double sample_rate) { return positive(sample_rate); }
-
 // True when every coefficient is finite and, with stable_too, every biquad is stable; not inlined: called twice
 MICRO_DSP_NOINLINE
 static bool usable(std::span<const Biquad> biquads, bool stable_too) {
   for (const Biquad &b : biquads) {
-    if (!(finite(b.b0) && finite(b.b1) && finite(b.b2) && finite(b.a1) && finite(b.a2)))
+    if (!all_finite(b))
       return false;
     if (stable_too && (std::fabs(b.a2) >= 1.0 || std::fabs(b.a1) >= 1.0 + b.a2))  // finite here, so no NaN
       return false;
@@ -238,7 +238,7 @@ static void refine_peak(const PeakSearch &s, double lo, double f, double hi, dou
 
 // The gain of the list at a frequency in dB; see docs/FILTERS.md#magnitude
 double calculate_gain_db(double sample_rate, std::span<const Biquad> biquads, double frequency) noexcept {
-  if (!valid_rate(sample_rate) || !within(frequency, 0.0, 0.5 * sample_rate) || !usable(biquads, false))
+  if (!positive(sample_rate) || !within(frequency, 0.0, 0.5 * sample_rate) || !usable(biquads, false))
     return std::numeric_limits<double>::quiet_NaN();
   return db_of_gain_squared(gain_squared(biquads.data(), biquads.size(), sin2_half_w_of(frequency, sample_rate)));
 }
@@ -266,7 +266,7 @@ PeakResult search_peak_gain_db(double sample_rate, std::span<const Biquad> biqua
   // not stable, more than MAX_PEAK_SEARCH_BIQUADS not flat
   const double stop = f_stop < 0.5 * sample_rate ? f_stop : 0.5 * sample_rate;
   // (stop is at most f_stop, so a start within [MIN_START_HZ, stop] also has f_stop at or above it)
-  if (!valid_rate(sample_rate) || is_nan(f_stop) || !within(f_start, MIN_START_HZ, stop) || !usable(biquads, true) ||
+  if (!positive(sample_rate) || is_nan(f_stop) || !within(f_start, MIN_START_HZ, stop) || !usable(biquads, true) ||
       !peak_search_fits(biquads))
     return result;
   MagnitudeTerms terms[2 * MAX_PEAK_SEARCH_BIQUADS];

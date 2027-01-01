@@ -6,6 +6,7 @@
 
 #include <cstdint>
 
+#include "double_bits.h"
 #include "micro_dsp.h"
 
 namespace micro_dsp::internal {
@@ -13,12 +14,9 @@ namespace micro_dsp::internal {
 /// The formulas design_biquad() designs with: each value is one way of calculating a biquad, with the caller's Q
 /// the profile and the filter type pick one; formulas and sources see docs/FILTERS.md
 enum class FilterFormula : uint8_t {
-  FILTER_FORMULA_ALL_PASS,   // flat: b0 = 1, everything else 0
   FILTER_FORMULA_EQUALIZER,  // boost / cut, Zolzer; band edges at the mean of the powers at 0 dB and the peak
   FILTER_FORMULA_PEAKING,    // boost / cut, RBJ cookbook peakingEQ; band edges at half the gain in dB
-  FILTER_FORMULA_PEAKING_3DB_FROM_PEAK,   // boost / cut, Orfanidis; band edges 3 dB below the peak
-  FILTER_FORMULA_PEAKING_ANALOG_MATCHED,  // boost / cut, Orfanidis 1997: the RBJ peak's analog response, also near
-                                          // Nyquist
+  FILTER_FORMULA_PEAKING_3DB_FROM_PEAK,  // boost / cut, Orfanidis; band edges 3 dB below the peak
   FILTER_FORMULA_BASS_SHELF,  // RBJ lowShelf with Q 1/sqrt(2); f = half gain up to +-6dB, beyond 3dB short of full gain
   FILTER_FORMULA_TREBLE_SHELF,           // RBJ highShelf with Q 1/sqrt(2); frequency as for FILTER_FORMULA_BASS_SHELF
   FILTER_FORMULA_LOW_SHELF,              // RBJ cookbook lowShelf
@@ -38,8 +36,14 @@ enum class FilterFormula : uint8_t {
   FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ,  // RBJ cookbook APF (2nd order all pass): no gain, Q as RBJ defines it
 };
 
+/// The five coefficients all finite (a test of the bits, no floating point call)
+inline bool all_finite(const Biquad &b) {
+  return finite(b.b0) && finite(b.b1) && finite(b.b2) && finite(b.a1) && finite(b.a2);
+}
+
 /// Designs one formula with the caller's Q and shelf rule: what design_biquad() does once the profile and the filter
-/// type have picked the formula and the Q; ok false, with the flat biquad, for an impossible input
+/// type have picked the formula and the Q; ok false, with the flat biquad, for an impossible input; validated is
+/// design_biquad()'s to set
 DesignResult design_formula(double sample_rate, FilterFormula type, double frequency, double gain_db, double q,
                             double ripple_db, ShelfRule shelf_rule) noexcept;
 

@@ -21,7 +21,6 @@ static Width width_of(FilterType t) {
   switch (t) {
     case FilterType::FILTER_TYPE_EQUALIZER_BY_Q:
     case FilterType::FILTER_TYPE_PEAKING_EQ:
-    case FilterType::FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED:
     case FilterType::FILTER_TYPE_LOW_SHELF:
     case FilterType::FILTER_TYPE_HIGH_SHELF:
     case FilterType::FILTER_TYPE_VARIABLE_Q_LOW_PASS_2:

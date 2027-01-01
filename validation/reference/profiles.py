@@ -4,7 +4,7 @@
 formulas of recipes.py. DESIGNS[profile][filter](fs, f, gain_db, q, ripple_db) returns the raw coefficients
 (b0, b1, b2, a0, a1, a2); q is a bandwidth in Hz for EQUALIZER_BY_BANDWIDTH. The profiles are STANDARD, TI_TAS58XX,
 TI_TAS57XX and TI_AIC3XXX (the library's STANDARD_PROFILE, TI_TAS58XX_PROFILE and so on). The names are the FilterType
-values without FILTER_TYPE_; PEAKING_EQ_ANALOG_MATCHED is checked with the formulas (test_library_functions.py).
+values without FILTER_TYPE_.
 
 The notch, band pass and all pass take a bandwidth in Hz in the library; here their q is a Q and the bandwidth is
 f / Q, as the library's own conversion has it.

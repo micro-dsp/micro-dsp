@@ -36,11 +36,8 @@ struct FormatConstants {
   uint8_t b0_position = 0;
   uint8_t b1_position = 0;
   uint8_t b2_position = 0;
-  // the four flags share one byte (largest first and the flags packed: no padding, 24 bytes)
-  bool valid : 1 = false;       // the format's fields are consistent: pack_biquad() fails when false
-  bool big_endian : 1 = false;  // endian == Endian::ENDIAN_BIG
-  bool full_scale : 1 = false;  // scale == Scale::SCALE_FULL_SCALE; see docs/FILTERS.md
-  bool sums_kept : 1 = false;   // if b1 and a1 rounded to keep the sums; see docs/FILTERS.md#fixed-point
+  bool valid = false;      // the format's fields are consistent: pack_biquad() fails when false
+  bool sums_kept = false;  // if b1 and a1 rounded to keep the sums; see docs/FILTERS.md#fixed-point
 };
 
 }  // namespace micro_dsp
@@ -99,14 +96,11 @@ inline void invalid_biquad_format() {}
 /// consistent does not compile. The C struct, at global scope: a C handle is its address; see docs/API.md#biquadformat
 // NOLINTNEXTLINE(readability-identifier-naming): the C name
 struct micro_dsp_format {
-  constexpr micro_dsp_format(const char *chip_family_in, const char *processing_block_in, uint8_t integer_bits_in,
-                             uint8_t fraction_bits_in, micro_dsp::Scale scale_in, uint8_t coefficient_length_bytes_in,
-                             micro_dsp::Padding padding_in, micro_dsp::Endian endian_in,
-                             micro_dsp::Overflow overflow_in, micro_dsp::Biquad multiply_by_in,
-                             const micro_dsp::Coefficient (&write_order_in)[5])
-      : chip_family(chip_family_in),
-        processing_block(processing_block_in),
-        integer_bits(integer_bits_in),
+  constexpr micro_dsp_format(uint8_t integer_bits_in, uint8_t fraction_bits_in, micro_dsp::Scale scale_in,
+                             uint8_t coefficient_length_bytes_in, micro_dsp::Padding padding_in,
+                             micro_dsp::Endian endian_in, micro_dsp::Overflow overflow_in,
+                             micro_dsp::Biquad multiply_by_in, const micro_dsp::Coefficient (&write_order_in)[5])
+      : integer_bits(integer_bits_in),
         fraction_bits(fraction_bits_in),
         scale(scale_in),
         coefficient_length_bytes(coefficient_length_bytes_in),
@@ -120,10 +114,8 @@ struct micro_dsp_format {
       micro_dsp::internal::invalid_biquad_format();
   }
 
-  const char *const chip_family;       // "TI TAS58xx (TAS5805M, TAS5825M)"
-  const char *const processing_block;  // "EQ"
-  const uint8_t integer_bits;          // 5 for 5.27, 1 for 1.23 (includes the sign bit)
-  const uint8_t fraction_bits;         // 27 for 5.27, 23 for 1.23
+  const uint8_t integer_bits;    // 5 for 5.27, 1 for 1.23 (includes the sign bit)
+  const uint8_t fraction_bits;   // 27 for 5.27, 23 for 1.23
   const micro_dsp::Scale scale;  // SCALE_POWER_OF_TWO: 1.0 = 2^fraction_bits; SCALE_FULL_SCALE: the largest value maps
                                  // to the largest integer of the integer_bits + fraction_bits format
   const uint8_t coefficient_length_bytes;  // bytes per coefficient: one biquad is 5 x this
@@ -158,10 +150,8 @@ constexpr FormatConstants constants_of(const BiquadFormat &f) {
   if (!k.valid)
     return k;
   k.largest = static_cast<int64_t>((uint64_t{1} << (value_bits - 1)) - 1);
-  k.full_scale = f.scale == Scale::SCALE_FULL_SCALE;
   k.value_bytes = static_cast<uint8_t>(value_bytes);
   k.first = static_cast<uint8_t>(f.padding == Padding::PADDING_BEFORE ? length - value_bytes : 0);
-  k.big_endian = f.endian == Endian::ENDIAN_BIG;
   for (int i = 0; i < 5; i++) {
     const Coefficient c = f.write_order[i];
     if (c == Coefficient::COEFFICIENT_A1)
@@ -231,20 +221,8 @@ template<const BiquadFormat &FORMAT> PackResult pack_biquad(const Biquad &biquad
 
 // ---- Texas Instruments DACs ----
 
-// The names in the formats below: a constant each, so a firmware holds only those of the formats it uses
-namespace internal {
-inline constexpr char TAS58XX_FAMILY[] = "TI TAS58xx (TAS5805M, TAS5825M)";
-inline constexpr char TAS57XX_FAMILY[] = "TI TAS57xx (TAS5754M, TAS5756M)";
-inline constexpr char AIC32X4_FAMILY[] = "TI TLV320AIC32x4 (TLV320AIC3204)";
-inline constexpr char EQ_BLOCK[] = "EQ";
-inline constexpr char BASS_ENHANCER_BLOCK[] = "bass enhancer";
-inline constexpr char DAC_BIQUADS_BLOCK[] = "DAC biquads";
-}  // namespace internal
-
 // TAS5805M, TAS5825M: 5.27, b0 b1 b2 -a1 -a2, 4 bytes big endian, 1.0 = (2^31 - 1) / 16
 inline constexpr BiquadFormat TI_TAS58XX_EQ_FORMAT{
-    internal::TAS58XX_FAMILY,
-    internal::EQ_BLOCK,
     5,
     27,
     Scale::SCALE_FULL_SCALE,
@@ -258,8 +236,6 @@ inline constexpr BiquadFormat TI_TAS58XX_EQ_FORMAT{
 
 // TAS5754M, TAS5756M: 1.23 in the top 3 of 4 bytes, big endian; b0, b1 / 2, b2, -a1 / 2, -a2
 inline constexpr BiquadFormat TI_TAS57XX_EQ_FORMAT{
-    internal::TAS57XX_FAMILY,
-    internal::EQ_BLOCK,
     1,
     23,
     Scale::SCALE_FULL_SCALE,
@@ -273,8 +249,6 @@ inline constexpr BiquadFormat TI_TAS57XX_EQ_FORMAT{
 
 // TAS5754M, TAS5756M bass enhancer: as the EQ, stored -a1 / 2, -a2, b0 / 2, b1 / 4, b2 / 2 (the DSP doubles them)
 inline constexpr BiquadFormat TI_TAS57XX_BASS_ENHANCER_FORMAT{
-    internal::TAS57XX_FAMILY,
-    internal::BASS_ENHANCER_BLOCK,
     1,
     23,
     Scale::SCALE_FULL_SCALE,
@@ -289,8 +263,6 @@ inline constexpr BiquadFormat TI_TAS57XX_BASS_ENHANCER_FORMAT{
 // TLV320AIC3204 DAC biquads (TI SLAA557): 1.23 in the top 3 of 4 registers, big endian; N0, N1, N2, D1, D2 are
 // b0, b1 / 2, b2, -a1 / 2, -a2
 inline constexpr BiquadFormat TI_AIC32X4_EQ_FORMAT{
-    internal::AIC32X4_FAMILY,
-    internal::DAC_BIQUADS_BLOCK,
     1,
     23,
     Scale::SCALE_FULL_SCALE,

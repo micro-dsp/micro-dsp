@@ -59,7 +59,7 @@ int main() {
              "q_from_bandwidth_hz refuses it");
     for (FilterFormula f :
          {FilterFormula::FILTER_FORMULA_PEAKING, FilterFormula::FILTER_FORMULA_BAND_PASS,
-          FilterFormula::FILTER_FORMULA_LOW_PASS, FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED}) {
+          FilterFormula::FILTER_FORMULA_LOW_PASS}) {
       expect(!design_formula_biquad(x, f, 1000, 3, 1, 0).ok, "design with it as the sample rate refused");
       expect(!design_formula_biquad(48000, f, x, 3, 1, 0).ok, "design with it as the frequency refused");
       expect(!design_formula_biquad(48000, f, 1000, x, 1, 0).ok, "design with it as the gain refused");

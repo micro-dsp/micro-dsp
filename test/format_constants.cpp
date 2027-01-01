@@ -13,42 +13,21 @@
 #include <random>
 #include <vector>
 #include "micro_dsp_formats.h"
+#include "test_formats.h"
 using namespace micro_dsp;
+using test_formats::FORMATS;
+using test_formats::ORDER_A;
+using test_formats::ORDER_B;
 
 static_assert(TI_TAS58XX_EQ_FORMAT.constants.valid && TI_TAS57XX_EQ_FORMAT.constants.valid &&
                   TI_TAS57XX_BASS_ENHANCER_FORMAT.constants.valid && TI_AIC32X4_EQ_FORMAT.constants.valid,
               "the built-in formats are valid");
 
-static constexpr Coefficient ORDER_A[5] = {Coefficient::COEFFICIENT_B0, Coefficient::COEFFICIENT_B1,
-                                           Coefficient::COEFFICIENT_B2, Coefficient::COEFFICIENT_A1,
-                                           Coefficient::COEFFICIENT_A2};
-static constexpr Coefficient ORDER_B[5] = {Coefficient::COEFFICIENT_A1, Coefficient::COEFFICIENT_A2,
-                                           Coefficient::COEFFICIENT_B0, Coefficient::COEFFICIENT_B1,
-                                           Coefficient::COEFFICIENT_B2};
-
-// the formats, their constants worked out at compile time
-static constexpr BiquadFormat FORMATS[] = {
-    TI_TAS58XX_EQ_FORMAT,
-    TI_TAS57XX_EQ_FORMAT,
-    TI_TAS57XX_BASS_ENHANCER_FORMAT,
-    TI_AIC32X4_EQ_FORMAT,
-    BiquadFormat{"test", "test", 2, 14, Scale::SCALE_POWER_OF_TWO, 2, Padding::PADDING_NONE, Endian::ENDIAN_LITTLE,
-                 Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, 1, 1}, ORDER_A},
-    BiquadFormat{"test", "test", 3, 21, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_BEFORE, Endian::ENDIAN_LITTLE,
-                 Overflow::OVERFLOW_STRICT, Biquad{1, 1, 1, -1, -1}, ORDER_B},
-    BiquadFormat{"test", "test", 4, 20, Scale::SCALE_FULL_SCALE, 8, Padding::PADDING_AFTER, Endian::ENDIAN_LITTLE,
-                 Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{.25, 4, .5, -.5, 2}, ORDER_B},
-    BiquadFormat{"test", "test", 1, 31, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_NONE, Endian::ENDIAN_BIG,
-                 Overflow::OVERFLOW_STRICT, Biquad{-1, -.5, -1, .5, 2}, ORDER_A},
-};
-
 static volatile int zero = 0;  // keeps the copies below from being worked out at compile time
 
 // the same fields, the constants worked out at run time
 static BiquadFormat at_run_time(const BiquadFormat &f) {
-  return BiquadFormat{f.chip_family,
-                      f.processing_block,
-                      static_cast<uint8_t>(f.integer_bits + zero),
+  return BiquadFormat{static_cast<uint8_t>(f.integer_bits + zero),
                       f.fraction_bits,
                       f.scale,
                       f.coefficient_length_bytes,
@@ -97,27 +76,27 @@ int main() {
                                   Coefficient::COEFFICIENT_A1, static_cast<Coefficient>(7)};
   const double inf = std::numeric_limits<double>::infinity();
   const std::vector<BiquadFormat> invalid = {
-      {"x", "y", static_cast<uint8_t>(9 + zero), 24, Scale::SCALE_POWER_OF_TWO, 3, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(9 + zero), 24, Scale::SCALE_POWER_OF_TWO, 3, Padding::PADDING_NONE,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, 1, 1}, ORDER_A},
-      {"x", "y", static_cast<uint8_t>(zero), 24, Scale::SCALE_POWER_OF_TWO, 3, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(zero), 24, Scale::SCALE_POWER_OF_TWO, 3, Padding::PADDING_NONE,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, 1, 1}, ORDER_A},
-      {"x", "y", static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, -1, -1}, twice},
-      {"x", "y", static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 1, 1, -1, -1}, outside},
-      {"x", "y", static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 0, 1, -1, -1}, ORDER_A},
-      {"x", "y", static_cast<uint8_t>(1 + zero), 23, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_AFTER,
+      {static_cast<uint8_t>(1 + zero), 23, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_AFTER,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_STRICT, Biquad{1, 1, 1, -1, std::nan("")}, ORDER_A},
-      {"x", "y", static_cast<uint8_t>(2 + zero), 14, Scale::SCALE_POWER_OF_TWO, 2, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(2 + zero), 14, Scale::SCALE_POWER_OF_TWO, 2, Padding::PADDING_NONE,
        Endian::ENDIAN_LITTLE, Overflow::OVERFLOW_STRICT, Biquad{inf, 1, 1, 1, 1}, ORDER_B},
-      {"x", "y", static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_FULL_SCALE, 4, Padding::PADDING_NONE,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1, 3, 1, -1, -1}, ORDER_A},
-      {"x", "y", static_cast<uint8_t>(4 + zero), 20, Scale::SCALE_FULL_SCALE, 8, Padding::PADDING_AFTER,
+      {static_cast<uint8_t>(4 + zero), 20, Scale::SCALE_FULL_SCALE, 8, Padding::PADDING_AFTER,
        Endian::ENDIAN_LITTLE, Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{.25, 4, .5, -.5, 0.75}, ORDER_B},
-      {"x", "y", static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_NONE,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_STRICT, Biquad{1, 1, 1, 512, 1}, ORDER_A},
-      {"x", "y", static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_NONE,
+      {static_cast<uint8_t>(5 + zero), 27, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_NONE,
        Endian::ENDIAN_BIG, Overflow::OVERFLOW_STRICT, Biquad{1, 1, 0x1p-9, 1, 1}, ORDER_A},
   };
   long refused = 0;

@@ -27,9 +27,7 @@ inline micro_dsp::BiquadFormat format_of(uint8_t fraction_bits, bool negate_a, m
                                          micro_dsp::Overflow overflow) {
   using micro_dsp::Coefficient;
   const double a = negate_a ? -1.0 : 1.0;
-  return micro_dsp::BiquadFormat{"test",
-                                 "32 bit words",
-                                 static_cast<uint8_t>(32 - fraction_bits),
+  return micro_dsp::BiquadFormat{static_cast<uint8_t>(32 - fraction_bits),
                                  fraction_bits,
                                  scale,
                                  4,

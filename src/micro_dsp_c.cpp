@@ -21,8 +21,6 @@ static_assert(static_cast<int>(FilterType::FILTER_TYPE_EQUALIZER_BY_Q) == MICRO_
 static_assert(static_cast<int>(FilterType::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH) ==
               MICRO_DSP_FILTER_TYPE_EQUALIZER_BY_BANDWIDTH);
 static_assert(static_cast<int>(FilterType::FILTER_TYPE_PEAKING_EQ) == MICRO_DSP_FILTER_TYPE_PEAKING_EQ);
-static_assert(static_cast<int>(FilterType::FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED) ==
-              MICRO_DSP_FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED);
 static_assert(static_cast<int>(FilterType::FILTER_TYPE_BASS_SHELF) == MICRO_DSP_FILTER_TYPE_BASS_SHELF);
 static_assert(static_cast<int>(FilterType::FILTER_TYPE_TREBLE_SHELF) == MICRO_DSP_FILTER_TYPE_TREBLE_SHELF);
 static_assert(static_cast<int>(FilterType::FILTER_TYPE_LOW_SHELF) == MICRO_DSP_FILTER_TYPE_LOW_SHELF);
@@ -73,10 +71,11 @@ static micro_dsp_design_result failed_c() {
   r.biquad.a1 = 0.0;
   r.biquad.a2 = 0.0;
   r.ok = false;
+  r.validated = false;
   return r;
 }
 
-static micro_dsp_design_result to_c(const micro_dsp::DesignResult &r) { return {r.biquad, r.ok}; }
+static micro_dsp_design_result to_c(const micro_dsp::DesignResult &r) { return {r.biquad, r.ok, r.validated}; }
 
 // The flat biquad: the C++ constant, one object for both interfaces
 constinit const micro_dsp_biquad micro_dsp_flat_biquad = micro_dsp::FLAT_BIQUAD;

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include "design_internal.h"
 #include "formula_design.h"
@@ -50,7 +51,6 @@ struct Case {
 // takes
 static const Case FIXED[] = {
     {FilterType::FILTER_TYPE_PEAKING_EQ, FilterFormula::FILTER_FORMULA_PEAKING, 0},
-    {FilterType::FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED, FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED, 0},
     {FilterType::FILTER_TYPE_LOW_SHELF, FilterFormula::FILTER_FORMULA_LOW_SHELF, 0},
     {FilterType::FILTER_TYPE_HIGH_SHELF, FilterFormula::FILTER_FORMULA_HIGH_SHELF, 0},
     {FilterType::FILTER_TYPE_BUTTERWORTH_LOW_PASS_1, FilterFormula::FILTER_FORMULA_LOW_PASS_FIRST_ORDER, 0},
@@ -103,7 +103,7 @@ static void check_mappings() {
   int compared = 0;
   for (const Expected &e : PROFILES) {
     const DacProfile &dac = *e.dac;
-    const double fixed_q[] = {0.0, dac.q_butterworth, dac.q_bessel, dac.q_linkwitz_riley};
+    const double fixed_q[] = {0.0, dac.q_butterworth, dac.q_bessel, 0.5};
     for (double fs : rates)
       for (double f : frequencies)
         for (double g : gains)
@@ -114,7 +114,7 @@ static void check_mappings() {
               compared++;
               if (!same(micro_dsp::design_biquad(fs, dac, c.type, f, by_q).biquad,
                         micro_dsp::design_formula_biquad(fs, c.formula, f, g, cq, 1.0).biquad)) {
-                std::printf("  %s, filter type %d at %g Hz\n", dac.name, static_cast<int>(c.type), f);
+                std::printf("  profile %d, filter type %d at %g Hz\n", static_cast<int>(&e - PROFILES), static_cast<int>(c.type), f);
                 expect(false, "fixed formula");
               }
             }
@@ -277,15 +277,13 @@ static void check_helpers() {
       48000.0, micro_dsp::STANDARD_PROFILE, static_cast<FilterType>(200), 1000.0, {.gain_db = 6.0, .q = 1.0});
   expect(!out_of_range.ok && same(out_of_range.biquad, micro_dsp::FLAT_BIQUAD), "FilterType out of range");
   // a profile of the caller's own
-  static constexpr DacProfile MINE{"mine",
-                                   micro_dsp::EqualizerFormula::EQUALIZER_FORMULA_ZOLZER,
+  static constexpr DacProfile MINE{micro_dsp::EqualizerFormula::EQUALIZER_FORMULA_ZOLZER,
                                    micro_dsp::EqualizerFormula::EQUALIZER_FORMULA_RBJ,
                                    micro_dsp::BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW,
                                    micro_dsp::BandFormula::BAND_FORMULA_RBJ,
                                    micro_dsp::ShelfRule::SHELF_RULE_HALF_GAIN,
                                    0.7,
-                                   0.6,
-                                   0.5};
+                                   0.6};
   expect(same(micro_dsp::design_biquad(48000.0, MINE, FilterType::FILTER_TYPE_BUTTERWORTH_LOW_PASS_2, 1000.0, {}).biquad,
               micro_dsp::design_formula_biquad(48000.0, FilterFormula::FILTER_FORMULA_LOW_PASS, 1000.0, 0.0, 0.7).biquad),
          "a caller's own profile");
@@ -294,6 +292,73 @@ static void check_helpers() {
                   .biquad,
               micro_dsp::design_formula_biquad(48000.0, FilterFormula::FILTER_FORMULA_PEAKING, 1000.0, 3.0, 4.0).biquad),
          "a caller's own profile: the equalizer by bandwidth is its own formula");
+}
+
+// validated: true for a filter type confirmed on that profile, as the table of docs/ADDING_A_DAC.md lists them, and
+// false with ok false, for a caller's own profile that names none, and for each type it does not name
+static void check_validated() {
+  using T = FilterType;
+  const auto names = [](std::initializer_list<T> list, T type) {
+    for (const T t : list)
+      if (t == type)
+        return true;
+    return false;
+  };
+  DacProfile mine = micro_dsp::TI_TAS58XX_PROFILE;
+  mine.validated_types = micro_dsp::filter_type_mask({T::FILTER_TYPE_NOTCH});
+  DacProfile none = micro_dsp::TI_TAS58XX_PROFILE;
+  none.validated_types = 0;
+  int confirmed[6] = {};
+  for (int i = 0; i <= static_cast<int>(T::FILTER_TYPE_ALL_PASS_2); i++) {
+    const T type = static_cast<T>(i);
+    const bool by_bandwidth = names(
+        {T::FILTER_TYPE_EQUALIZER_BY_BANDWIDTH, T::FILTER_TYPE_NOTCH, T::FILTER_TYPE_BAND_PASS, T::FILTER_TYPE_ALL_PASS_2},
+        type);
+    const FilterSettings settings{
+        .gain_db = 3.0, .q = by_bandwidth ? 0.0 : 1.0, .bandwidth_hz = by_bandwidth ? 200.0 : 0.0, .ripple_db = 0.5};
+    const bool tas58xx = !names({T::FILTER_TYPE_ALL_PASS_1}, type);
+    const bool tas57xx =
+        !names({T::FILTER_TYPE_PEAKING_EQ, T::FILTER_TYPE_LOW_SHELF, T::FILTER_TYPE_HIGH_SHELF,
+                T::FILTER_TYPE_VARIABLE_Q_LOW_PASS_2, T::FILTER_TYPE_VARIABLE_Q_HIGH_PASS_2,
+                T::FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2, T::FILTER_TYPE_LINKWITZ_RILEY_HIGH_PASS_2, T::FILTER_TYPE_ALL_PASS_1},
+               type);
+    const bool aic3xxx =
+        !names({T::FILTER_TYPE_EQUALIZER_BY_Q, T::FILTER_TYPE_PEAKING_EQ, T::FILTER_TYPE_LOW_SHELF,
+                T::FILTER_TYPE_HIGH_SHELF, T::FILTER_TYPE_CHEBYSHEV_LOW_PASS_2, T::FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2,
+                T::FILTER_TYPE_BAND_PASS, T::FILTER_TYPE_ALL_PASS_1},
+               type);
+    const struct {
+      const DacProfile *dac;
+      bool want;
+    } rows[6] = {{&micro_dsp::STANDARD_PROFILE, true},      {&micro_dsp::TI_TAS58XX_PROFILE, tas58xx},
+                 {&micro_dsp::TI_TAS57XX_PROFILE, tas57xx}, {&micro_dsp::TI_AIC3XXX_PROFILE, aic3xxx},
+                 {&mine, type == T::FILTER_TYPE_NOTCH},     {&none, false}};
+    for (int p = 0; p < 6; p++) {
+      const micro_dsp::DesignResult good = micro_dsp::design_biquad(48000.0, *rows[p].dac, type, 1000.0, settings);
+      const micro_dsp::DesignResult bad = micro_dsp::design_biquad(48000.0, *rows[p].dac, type, 24000.0, settings);
+      if (!good.ok || good.validated != rows[p].want)
+        std::printf("  profile %d, filter type %d: ok %d, validated %d\n", p, i, good.ok, good.validated);
+      expect(good.ok && good.validated == rows[p].want, "validated");
+      expect(!bad.ok && !bad.validated, "validated false with ok false");
+      confirmed[p] += good.validated;
+    }
+    const micro_dsp_filter_settings c{settings.gain_db, settings.q, settings.bandwidth_hz, settings.ripple_db};
+    const micro_dsp_design_result r =
+        micro_dsp_design_biquad(48000.0, micro_dsp_ti_aic3xxx_profile, static_cast<micro_dsp_filter_type>(i), 1000.0, &c);
+    expect(r.ok && r.validated == aic3xxx, "C validated");
+  }
+  expect(confirmed[0] == 23 && confirmed[1] == 22 && confirmed[2] == 15 && confirmed[3] == 15 && confirmed[4] == 1 &&
+             confirmed[5] == 0,
+         "the number of confirmed types on each profile");
+  expect(!micro_dsp::design_biquad(48000.0, micro_dsp::STANDARD_PROFILE, static_cast<T>(200), 1000.0, {}).validated,
+         "FilterType out of range is not validated");
+  expect(micro_dsp::design_gain_biquad(6.0).validated && !micro_dsp::design_gain_biquad(NAN).validated, "gain biquad");
+  expect(micro_dsp::design_linkwitz_transform(48000.0, 50.0, 0.7, 20.0, 0.5).validated &&
+             !micro_dsp::design_linkwitz_transform(48000.0, 50.0, 0.0, 20.0, 0.5).validated,
+         "Linkwitz transform");
+  expect(micro_dsp_design_gain_biquad(6.0, false).validated &&
+             !micro_dsp_design_biquad(48000.0, nullptr, MICRO_DSP_FILTER_TYPE_NOTCH, 1000.0, nullptr).validated,
+         "C gain biquad and NULL settings");
 }
 
 static void check_c_interface() {
@@ -339,6 +404,7 @@ int main() {
   check_mappings();
   check_shelves();
   check_helpers();
+  check_validated();
   check_c_interface();
   if (failures == 0)
     std::printf("DAC profiles: all checks passed\n");

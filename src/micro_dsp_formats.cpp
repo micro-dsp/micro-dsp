@@ -48,8 +48,8 @@ struct Words {
 MICRO_DSP_ALWAYS_INLINE Words words_of(const BiquadFormat &format) {
   const FormatConstants &k = format.constants;
   const double largest = static_cast<double>(static_cast<int32_t>(k.largest));  // below 2^31
-  const double unit =
-      k.full_scale ? largest * power_of_two(1 - format.integer_bits, false) : power_of_two(format.fraction_bits, false);
+  const double unit = format.scale == Scale::SCALE_FULL_SCALE ? largest * power_of_two(1 - format.integer_bits, false)
+                                                              : power_of_two(format.fraction_bits, false);
   return {k.largest, largest, unit, largest + 0.5, -largest - 1.5};
 }
 
@@ -131,7 +131,7 @@ MICRO_DSP_ALWAYS_INLINE void write_bytes(const BiquadFormat &format, const int32
     const uint32_t word = static_cast<uint32_t>(words[i]);
     for (unsigned j = 0; j < length; j++) {
       const unsigned at = j - k.first;  // byte of the number, or (wrapping round) padding before it
-      const unsigned significance = k.big_endian ? k.value_bytes - 1 - at : at;
+      const unsigned significance = format.endian == Endian::ENDIAN_BIG ? k.value_bytes - 1 - at : at;
       byte[j] = at < k.value_bytes ? static_cast<uint8_t>(word >> (8 * significance)) : 0;
     }
   }

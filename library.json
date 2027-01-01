@@ -1,6 +1,6 @@
 {
   "name": "micro-dsp",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Designs EQ biquad filter coefficients in double precision and packs them in the fixed point formats of DSP amplifiers and codecs (TI TAS58xx, TAS57xx, TLV320AIC3204)",
   "keywords": ["dsp", "biquad", "equalizer", "filter", "fixed-point", "tas5805m", "tas5825m", "tas5754m", "tlv320aic3204", "esp32"],
   "repository": {

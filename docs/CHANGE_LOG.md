@@ -4,6 +4,31 @@ This document lists what changed in each release of micro-dsp that needs a chang
 added. The newest release is first. The release's own documents ([API.md](API.md), [API_MAP.md](API_MAP.md)) describe
 the interface as it is and do not mention earlier names.
 
+## 0.5.0 (from 0.4.2)
+
+Every design and every packed byte is the same as in 0.4.2. A caller's code needs a change only where it uses one of the
+names in the table, or stores filter types as numbers:
+
+| 0.4.2 | 0.5.0 |
+|---|---|
+| `FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED`, `MICRO_DSP_FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED`, `MICRO_DSP_WITH_PEAKING_EQ_ANALOG_MATCHED` | removed; `FILTER_TYPE_PEAKING_EQ` is the RBJ peak with the same gain and Q |
+| the enumeration values from `FILTER_TYPE_BASS_SHELF` (4) to `FILTER_TYPE_ALL_PASS_2` (23) | each is one lower: 3 to 22 |
+| `DacProfile::name` | removed: leave it out of a profile of your own |
+| `DacProfile::q_linkwitz_riley` | removed: Linkwitz-Riley is Q 0.5 on every profile |
+| `BiquadFormat::chip_family`, `BiquadFormat::processing_block` | removed: a format of your own starts with its integer bits |
+| `const auto [biquad, ok] = design_biquad(...)` | a third name: `const auto [biquad, ok, validated]` |
+| `FormatConstants::big_endian`, `FormatConstants::full_scale` | `BiquadFormat::endian`, `BiquadFormat::scale` |
+
+Added:
+
+- `DesignResult::validated`, and `validated` in `micro_dsp_design_result`: whether the design is confirmed against its
+  primary source: the manufacturer's tuning software for a DAC's profile, the published formulas for
+  `STANDARD_PROFILE`, the gain biquad and the Linkwitz transform ([validated](API.md#validated)).
+  `DacProfile::validated_types` holds the filter types, and `filter_type_mask()` or
+  `all_filter_types_except()` makes its value.
+- The TAS58xx's Variable Q low and high pass are confirmed by exports ([ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas58xx-tas5805m-tas5825m)).
+- How to define a DAC in your own project ([ADDING_A_DAC.md](ADDING_A_DAC.md#a-dac-defined-in-your-own-project)).
+
 ## 0.4.2 (from 0.4.1)
 
 A caller's code builds and gives the same results without a change. A firmware that defines

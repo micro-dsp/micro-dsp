@@ -35,36 +35,6 @@ static Biquad equalizer(double sample_rate, double frequency, double gain_db, do
   return {1.0 + h * (1.0 + a), d1, -a - h * (1.0 + a), d1, -a};
 }
 
-// Analog-matched peak: S. J. Orfanidis, "Digital Parametric Equalizer Design with Prescribed Nyquist-Frequency Gain", JAES
-// 45(6), 1997, Appendix B (peq.m) with G0 = 1, for the RBJ analog peak H(s) = (s^2 + s A / Q + 1) / (s^2 + s / (A Q) + 1),
-// A = 10^(dB / 40), G = A^2. The bandwidth gain is GB = sqrt(G1 G) (his section 5), G1 the analog peak's gain at Nyquist.
-// The band edges Dw at that level follow from H; a cut is the inverse of the boost (his eq. 39).
-static Biquad peaking_analog_matched(double sample_rate, double frequency, double gain_db, double q) {
-  if (gain_db == 0.0)
-    return FLAT_BIQUAD;
-  const double a = std::pow(10.0, std::fabs(gain_db) / 40.0);
-  const double g = a * a, w0 = angular_frequency(sample_rate, frequency);
-  const double x = (PI / w0) * (PI / w0);
-  const double g1 = std::sqrt(((1.0 - x) * (1.0 - x) + x * a * a / (q * q)) /
-                              ((1.0 - x) * (1.0 - x) + x / (a * a * q * q)));
-  const double gb = std::sqrt(g1 * g);
-  const double dw = w0 * std::sqrt((a * a / (q * q) - gb * gb / (a * a * q * q)) / (gb * gb - 1.0));
-  const double f = std::fabs(g * g - gb * gb), g00 = std::fabs(g * g - 1.0), f00 = std::fabs(gb * gb - 1.0);
-  const double g01 = std::fabs(g * g - g1), g11 = std::fabs(g * g - g1 * g1);
-  const double f01 = std::fabs(gb * gb - g1), f11 = std::fabs(gb * gb - g1 * g1);
-  const double w2 = std::sqrt(g11 / g00) * std::tan(w0 / 2.0) * std::tan(w0 / 2.0);
-  const double dww = (1.0 + std::sqrt(f00 / f11) * w2) * std::tan(dw / 2.0);
-  const double c = f11 * dww * dww - 2.0 * w2 * (f01 - std::sqrt(f00 * f11));
-  const double d = 2.0 * w2 * (g01 - std::sqrt(g00 * g11));
-  const double aa = std::sqrt((c + d) / f), bb = std::sqrt((g * g * c + gb * gb * d) / f);
-  const double n = 1.0 + w2 + aa;
-  const double b0 = (g1 + w2 + bb) / n, b1 = -2.0 * (g1 - w2) / n, b2 = (g1 + w2 - bb) / n;
-  const double a1 = -2.0 * (1.0 - w2) / n, a2 = (1.0 + w2 - aa) / n;
-  if (gain_db > 0.0)
-    return {b0, b1, b2, a1, a2};
-  return {1.0 / b0, a1 / b0, a2 / b0, b1 / b0, b2 / b0};
-}
-
 // RBJ cookbook peakingEQ (R. Bristow-Johnson, "Cookbook formulae for audio EQ biquad filter coefficients")
 static Biquad peaking(double sample_rate, double frequency, double gain_db, double q) {
   const double big_a = std::pow(10.0, gain_db / 40.0);
@@ -235,7 +205,7 @@ Biquad design_formula_biquad(double sample_rate, FilterFormula type, double freq
   if (!std::isfinite(gain_db) || !std::isfinite(ripple_db))
     return FLAT_BIQUAD;
   const bool uses_q =
-      type != FilterFormula::FILTER_FORMULA_ALL_PASS && type != FilterFormula::FILTER_FORMULA_LOW_PASS_CHEBYSHEV &&
+      type != FilterFormula::FILTER_FORMULA_LOW_PASS_CHEBYSHEV &&
       type != FilterFormula::FILTER_FORMULA_HIGH_PASS_CHEBYSHEV && type != FilterFormula::FILTER_FORMULA_BASS_SHELF &&
       type != FilterFormula::FILTER_FORMULA_TREBLE_SHELF &&
       type != FilterFormula::FILTER_FORMULA_LOW_PASS_FIRST_ORDER &&
@@ -257,8 +227,6 @@ Biquad design_formula_biquad(double sample_rate, FilterFormula type, double freq
   switch (type) {
     case FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK:
       return peaking_3db_from_peak(sample_rate, frequency, gain_db, q);
-    case FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED:
-      return peaking_analog_matched(sample_rate, frequency, gain_db, q);
     case FilterFormula::FILTER_FORMULA_NOTCH_RBJ:
     case FilterFormula::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ:
     case FilterFormula::FILTER_FORMULA_BAND_PASS_RBJ:
@@ -295,7 +263,6 @@ Biquad design_formula_biquad(double sample_rate, FilterFormula type, double freq
       return bandwidth_filter(FilterFormula::FILTER_FORMULA_NOTCH, sample_rate, frequency, q);
     case FilterFormula::FILTER_FORMULA_BAND_PASS:
       return bandwidth_filter(FilterFormula::FILTER_FORMULA_BAND_PASS, sample_rate, frequency, q);
-    case FilterFormula::FILTER_FORMULA_ALL_PASS:
     default:
       return FLAT_BIQUAD;
   }

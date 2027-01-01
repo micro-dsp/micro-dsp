@@ -132,7 +132,6 @@ false for every filter type.
 | `EQUALIZER_BY_Q` | yes | `q` | the profile picks the formula: Zolzer *DAFX* peak filter ("Equalizer (Q Factor)" in the manufacturer's tuning software for TAS58xx), Orfanidis peaking filter with Q measured 3 dB back from the peak ("EQ (Q)" for TAS57xx), or the RBJ cookbook peakingEQ |
 | `EQUALIZER_BY_BANDWIDTH` | yes | `bandwidth_hz` | the profile picks the formula and how the bandwidth becomes a Q ("Equalizer (Bandwidth)" for TAS58xx, "EQ (bandwidth)" for TAS57xx, "EQ" for TLV320AIC3xxx) |
 | `PEAKING_EQ` | yes | `q` | RBJ cookbook peakingEQ ("Peaking EQ" for TAS58xx) |
-| `PEAKING_EQ_ANALOG_MATCHED` | yes | `q` | Q as `PEAKING_EQ`; the response of the RBJ analog peak up to Nyquist (Orfanidis 1997), a cut the exact inverse of the boost; never further from the analog filter than `PEAKING_EQ`, and much closer for a centre above 4 kHz at 48 kHz |
 | `BASS_SHELF`, `TREBLE_SHELF` | yes | none | RBJ cookbook shelf at Q 1/sqrt(2); the profile's shelf rule says where the frequency is: the half gain point, or the point 3 dB short of the full gain beyond +-6 dB ("Bass Shelf" / "Treble Shelf" in the manufacturer's tuning software for TAS58xx) |
 | `LOW_SHELF`, `HIGH_SHELF` | yes | `q` | RBJ cookbook |
 | `BUTTERWORTH_LOW_PASS_1`, `BUTTERWORTH_HIGH_PASS_1` | yes, pass band level | none | Mitra 1st order Butterworth (6 dB per octave), -3 dB at the frequency |
@@ -144,6 +143,12 @@ false for every filter type.
 | `NOTCH`, `BAND_PASS` | no | `bandwidth_hz` | the profile picks the formula: Mitra (Q = frequency / bandwidth_hz, the band pass centred) or RBJ cookbook (0 dB peak BPF, not centred) |
 | `ALL_PASS_1` | no | none | Mitra 1st order all pass, -90 degrees at the frequency |
 | `ALL_PASS_2` | no | `bandwidth_hz` | 2nd order all pass, -180 degrees at the frequency; Mitra or RBJ cookbook APF as the profile picks |
+
+A design's result also says whether it is confirmed against its primary source, as `validated`
+([details](docs/API.md#validated)). For a DAC's profile, it is true for the filter types that match exports of the
+manufacturer's tuning software. `STANDARD_PROFILE`, the gain biquad and the Linkwitz transform are designed according to
+published formulas, which the library's tests and validation check against, so `validated` is true for each of these
+designs that returns `ok` true.
 
 The flat biquad and a gain are not filter types: `FLAT_BIQUAD` is the flat biquad as a constant, and
 `design_gain_biquad()` designs a biquad that only scales ([Crossover and alignment helpers](#crossover-and-alignment-helpers)).
@@ -162,8 +167,7 @@ impossible inputs are:
 - both `q` and `bandwidth_hz` given;
 - a frequency that is not between 0 and Nyquist;
 - a band wider than everything up to Nyquist. For the notch, band pass, all pass and the Orfanidis equalizer, that is
-  a half bandwidth w0 / 2Q of 90 degrees or more. For the analog matched peaking, it is a half bandwidth of its analog
-  band edges of 90 degrees or more;
+  a half bandwidth w0 / 2Q of 90 degrees or more;
 - a centred band pass that reaches below 0 Hz or above Nyquist.
 
 Fixed point rounding limits the low end: at low frequencies relative to the sample rate, rounding can no longer place
@@ -334,10 +338,10 @@ const DesignResult align = design_biquad(96000.0, STANDARD_PROFILE, FilterType::
 
 - ESP-IDF: add it from the ESP Component Registry
   ([micro-dsp/micro-dsp](https://components.espressif.com/components/micro-dsp/micro-dsp)) with
-  `idf.py add-dependency "micro-dsp/micro-dsp^0.4.2"`, which adds it to the project's `idf_component.yml`, or copy it
+  `idf.py add-dependency "micro-dsp/micro-dsp^0.5.0"`, which adds it to the project's `idf_component.yml`, or copy it
   into the project's `components/` folder; it is tested with ESP-IDF 5.5.4 and 6.1.1 and needs 5.5.4 or later.
 - ESPHome (ESP-IDF framework): in the external component's `__init__.py`, call
-  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.4.2")` from `esphome.components.esp32`.
+  `add_idf_component(name="micro-dsp/micro-dsp", ref="0.5.0")` from `esphome.components.esp32`.
 - PlatformIO, any framework including Arduino: add it to `lib_deps` (`library.json`); it builds with C++20, and the code
   that includes it needs C++20 too (`build_unflags = -std=gnu++17`, `build_flags = -std=gnu++20`).
 - Other builds: compile `src/micro_dsp.cpp` and `src/micro_dsp_response.cpp` with `include/` on the include path
@@ -367,11 +371,11 @@ build:
   writes ESPHome's `defines.h`, which the library does not read).
 
 Filter types and formulas not built are left out of the code and give `ok` false with the flat biquad ([build
-options](docs/API.md#build-options)). Measured with version 0.3.0 on an ESP32 (ESP-IDF 6.1.1, `-Os`), the design code a
-firmware links (`design_biquad()` with what it calls, linked alone with `--gc-sections`, the maths library's functions
-not included) is about 9.1 KB with every filter type on every profile, about 4.6 KB with the equalizer by Q, the low and
-high shelf and the low and high pass on `TI_TAS58XX_PROFILE` only, and about 2.8 KB with the equalizer by Q alone on
-that profile; on an ESP32-S3 it is within 10 bytes of these.
+options](docs/API.md#build-options)). With version 0.5.0 on an ESP32 (GCC 15.2, `-Os`), the design code in
+a linked firmware (`design_biquad()` with what it calls, linked with `--gc-sections`, the maths library's functions not
+included) is about 6.7 KB with every filter type on every profile, about 3.7 KB with the equalizer by Q, the low and high
+shelf and the low and high pass on `TI_TAS58XX_PROFILE` only, and about 2.5 KB with the equalizer by Q alone on that
+profile; on an ESP32-S3 it is within 10 bytes of these.
 
 ### Chips, tasks and stack
 

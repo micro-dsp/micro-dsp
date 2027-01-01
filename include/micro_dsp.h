@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <numbers>
 #include <span>
 
@@ -37,6 +38,7 @@ inline constexpr Biquad FLAT_BIQUAD{1.0, 0.0, 0.0, 0.0, 0.0};
 struct [[nodiscard]] DesignResult {
   Biquad biquad;
   bool ok;
+  bool validated;  // the design is confirmed against its primary source; see docs/API.md#validated
 };
 
 /// Value of 1.0 in a fixed point format (BiquadFormat, to_fixed_word())
@@ -56,7 +58,6 @@ enum class FilterType : uint8_t {
   FILTER_TYPE_EQUALIZER_BY_Q,             // gain, q: the profile's equalizer_by_q
   FILTER_TYPE_EQUALIZER_BY_BANDWIDTH,     // gain, bandwidth_hz: the profile's equalizer_by_bandwidth and bandwidth_to_q
   FILTER_TYPE_PEAKING_EQ,                 // gain, q: RBJ peakingEQ on every profile
-  FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED,  // gain, q: Orfanidis 1997, the RBJ peak's analog response
   FILTER_TYPE_BASS_SHELF,                 // gain: placed by the profile's shelf_rule
   FILTER_TYPE_TREBLE_SHELF,               // gain: placed by the profile's shelf_rule
   FILTER_TYPE_LOW_SHELF,                  // gain, q: RBJ cookbook shelf
@@ -67,8 +68,8 @@ enum class FilterType : uint8_t {
   FILTER_TYPE_VARIABLE_Q_HIGH_PASS_2,     // gain, q: 2nd order with Q
   FILTER_TYPE_BUTTERWORTH_LOW_PASS_2,     // gain: 2nd order, the profile's q_butterworth
   FILTER_TYPE_BUTTERWORTH_HIGH_PASS_2,    // gain: 2nd order, the profile's q_butterworth
-  FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2,  // gain: 2nd order, the profile's q_linkwitz_riley
-  FILTER_TYPE_LINKWITZ_RILEY_HIGH_PASS_2,  // gain: 2nd order, the profile's q_linkwitz_riley
+  FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2,  // gain: 2nd order, Q 0.5
+  FILTER_TYPE_LINKWITZ_RILEY_HIGH_PASS_2,  // gain: 2nd order, Q 0.5
   FILTER_TYPE_BESSEL_LOW_PASS_2,           // gain: 2nd order, the profile's q_bessel
   FILTER_TYPE_BESSEL_HIGH_PASS_2,          // gain: 2nd order, the profile's q_bessel
   FILTER_TYPE_CHEBYSHEV_LOW_PASS_2,        // gain, ripple_db: 2nd order Chebyshev type I
@@ -78,6 +79,17 @@ enum class FilterType : uint8_t {
   FILTER_TYPE_ALL_PASS_1,                  // 1st order all pass, -90 degrees at the frequency
   FILTER_TYPE_ALL_PASS_2,                  // bandwidth_hz: 2nd order all pass, -180 degrees at the frequency
 };
+
+/// A mask of filter types, a bit for each
+constexpr uint32_t filter_type_mask(std::initializer_list<FilterType> types) {
+  uint32_t mask = 0;
+  for (const FilterType type : types)
+    mask |= uint32_t{1} << static_cast<unsigned>(type);
+  return mask;
+}
+
+/// The mask of every filter type but these
+constexpr uint32_t all_filter_types_except(std::initializer_list<FilterType> types) { return ~filter_type_mask(types); }
 
 /// A filter's values other than its frequency (include/micro_dsp_biquad.h); see docs/API.md#filtersettings
 using FilterSettings = ::micro_dsp_filter_settings;
@@ -114,7 +126,6 @@ enum class ShelfRule : uint8_t {
 /// Named for C at global scope, so a C handle is the address of the C++ profile
 // NOLINTNEXTLINE(readability-identifier-naming): the C name
 struct micro_dsp_dac_profile {
-  const char *name;
   micro_dsp::EqualizerFormula equalizer_by_q;          // FilterType's EQUALIZER_BY_Q
   micro_dsp::EqualizerFormula equalizer_by_bandwidth;  // FilterType's EQUALIZER_BY_BANDWIDTH
   micro_dsp::BandwidthToQ bandwidth_to_q;              // FilterType's EQUALIZER_BY_BANDWIDTH
@@ -122,7 +133,7 @@ struct micro_dsp_dac_profile {
   micro_dsp::ShelfRule shelf_rule;                     // FilterType's BASS_SHELF, TREBLE_SHELF
   double q_butterworth;
   double q_bessel;
-  double q_linkwitz_riley;
+  uint32_t validated_types = 0;  // filter_type_mask() of those confirmed; see docs/ADDING_A_DAC.md
 };
 
 namespace micro_dsp {
@@ -131,20 +142,18 @@ using DacProfile = ::micro_dsp_dac_profile;
 
 /// Industry conventions (RBJ cookbook): every DAC's fallback; see docs/FILTERS.md
 inline constexpr DacProfile STANDARD_PROFILE{
-    .name = "Standard (RBJ cookbook)",
     .equalizer_by_q = EqualizerFormula::EQUALIZER_FORMULA_RBJ,
     .equalizer_by_bandwidth = EqualizerFormula::EQUALIZER_FORMULA_RBJ,
     .bandwidth_to_q = BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW,
     .band_formula = BandFormula::BAND_FORMULA_RBJ,
     .shelf_rule = ShelfRule::SHELF_RULE_HALF_GAIN,
-    .q_butterworth = internal::SQRT1_2,  // 1/sqrt(2)
-    .q_bessel = internal::INV_SQRT3,     // 1/sqrt(3), phase matched
-    .q_linkwitz_riley = 0.5,
+    .q_butterworth = internal::SQRT1_2,              // 1/sqrt(2)
+    .q_bessel = internal::INV_SQRT3,                 // 1/sqrt(3), phase matched
+    .validated_types = all_filter_types_except({}),  // the published formulas themselves
 };
 
 /// TI TAS5805M, TAS5825M, each filter's source; see docs/ADDING_A_DAC.md
 inline constexpr DacProfile TI_TAS58XX_PROFILE{
-    .name = "TI TAS58xx (TAS5805M, TAS5825M)",
     .equalizer_by_q = EqualizerFormula::EQUALIZER_FORMULA_ZOLZER,
     .equalizer_by_bandwidth = EqualizerFormula::EQUALIZER_FORMULA_ZOLZER,
     .bandwidth_to_q = BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW,
@@ -152,12 +161,11 @@ inline constexpr DacProfile TI_TAS58XX_PROFILE{
     .shelf_rule = ShelfRule::SHELF_RULE_BEYOND_6DB,
     .q_butterworth = internal::SQRT1_2,
     .q_bessel = internal::INV_SQRT3,
-    .q_linkwitz_riley = 0.5,
+    .validated_types = all_filter_types_except({FilterType::FILTER_TYPE_ALL_PASS_1}),
 };
 
 /// TI TAS5754M, TAS5756M, each filter's source; see docs/ADDING_A_DAC.md
 inline constexpr DacProfile TI_TAS57XX_PROFILE{
-    .name = "TI TAS57xx (TAS5754M, TAS5756M)",
     .equalizer_by_q = EqualizerFormula::EQUALIZER_FORMULA_ORFANIDIS,
     .equalizer_by_bandwidth = EqualizerFormula::EQUALIZER_FORMULA_ZOLZER,
     .bandwidth_to_q = BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED,
@@ -165,12 +173,15 @@ inline constexpr DacProfile TI_TAS57XX_PROFILE{
     .shelf_rule = ShelfRule::SHELF_RULE_FROM_6DB,
     .q_butterworth = 0.707,
     .q_bessel = 0.58,
-    .q_linkwitz_riley = 0.5,
+    .validated_types = all_filter_types_except(
+        {FilterType::FILTER_TYPE_PEAKING_EQ, FilterType::FILTER_TYPE_LOW_SHELF, FilterType::FILTER_TYPE_HIGH_SHELF,
+         FilterType::FILTER_TYPE_VARIABLE_Q_LOW_PASS_2, FilterType::FILTER_TYPE_VARIABLE_Q_HIGH_PASS_2,
+         FilterType::FILTER_TYPE_LINKWITZ_RILEY_LOW_PASS_2, FilterType::FILTER_TYPE_LINKWITZ_RILEY_HIGH_PASS_2,
+         FilterType::FILTER_TYPE_ALL_PASS_1}),
 };
 
 /// TI TLV320AIC3xxx codecs, each filter's source; see docs/ADDING_A_DAC.md
 inline constexpr DacProfile TI_AIC3XXX_PROFILE{
-    .name = "TI TLV320AIC3xxx (TLV320AIC3204)",
     .equalizer_by_q = EqualizerFormula::EQUALIZER_FORMULA_RBJ,
     .equalizer_by_bandwidth = EqualizerFormula::EQUALIZER_FORMULA_ZOLZER,
     .bandwidth_to_q = BandwidthToQ::BANDWIDTH_TO_Q_PREWARPED,
@@ -178,7 +189,11 @@ inline constexpr DacProfile TI_AIC3XXX_PROFILE{
     .shelf_rule = ShelfRule::SHELF_RULE_FROM_6DB,
     .q_butterworth = 0.707,
     .q_bessel = 0.58,
-    .q_linkwitz_riley = 0.5,
+    .validated_types = all_filter_types_except(
+        {FilterType::FILTER_TYPE_EQUALIZER_BY_Q, FilterType::FILTER_TYPE_PEAKING_EQ, FilterType::FILTER_TYPE_LOW_SHELF,
+         FilterType::FILTER_TYPE_HIGH_SHELF, FilterType::FILTER_TYPE_CHEBYSHEV_LOW_PASS_2,
+         FilterType::FILTER_TYPE_CHEBYSHEV_HIGH_PASS_2, FilterType::FILTER_TYPE_BAND_PASS,
+         FilterType::FILTER_TYPE_ALL_PASS_1}),
 };
 
 /// Designs one FilterType with the profile's conventions, matching the manufacturer's tuning software for that DAC;

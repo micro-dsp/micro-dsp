@@ -53,8 +53,6 @@ are written in the tables without their prefix: in code each starts with its enu
 
 | Field | Question | Example (TI TAS58xx EQ) |
 |---|---|---|
-| `chip_family` | Which vendor and family is it, and which DACs does it cover? | `"TI TAS58xx (TAS5805M, TAS5825M)"` |
-| `processing_block` | Which block is it, as the datasheet names it? | `"EQ"` |
 | `integer_bits`, `fraction_bits` | What is the coefficient number format, as the datasheet writes it? "5.27" is 5 and 27, and the integer bits include the sign. | 5, 27 |
 | `scale` | How does 1.0 become an integer? `POWER_OF_TWO` makes 1.0 = 2^fraction_bits. `FULL_SCALE` maps the largest value to the largest integer, 0x7FFFFF for 1.23. | `FULL_SCALE` |
 | `coefficient_length_bytes` | How many bytes does each coefficient take? One biquad is 5 x this. | 4 |
@@ -112,13 +110,13 @@ and those are the profile's fields. The table lists each field, the question it 
 
 | Field | Question | Values |
 |---|---|---|
-| `name` | Which DAC family is it, and which DACs does it cover? | text, for example `"TI TAS58xx (TAS5805M, TAS5825M)"` |
 | `equalizer_by_q` | Which formula gives the equalizer by Q of the manufacturer's tuning software? | `RBJ` (the RBJ cookbook peakingEQ) or `ZOLZER` (the Zolzer equalizer) or `ORFANIDIS` (the Orfanidis equalizer, 3 dB from the peak) |
 | `equalizer_by_bandwidth` | Which formula gives its equalizer by bandwidth in Hz? | `RBJ`, `ZOLZER` or `ORFANIDIS` |
 | `bandwidth_to_q` | How does its equalizer by bandwidth turn the bandwidth in Hz into a Q? | `F_OVER_BW` (Q = f / BW) or `PREWARPED` (Q = pi f / (Fs tan(pi BW / Fs)), [equalizer](FILTERS.md#equalizer)) |
 | `band_formula` | Which formulas give its notch, band pass and 2nd order all pass? | `RBJ` or `MITRA` |
 | `shelf_rule` | Where does its bass and treble shelf (which has no Q) put the frequency? | `HALF_GAIN` or `BEYOND_6DB` or `FROM_6DB` ([details](FILTERS.md#bass-and-treble-shelf)) |
-| `q_butterworth`, `q_bessel`, `q_linkwitz_riley` | Which exact Q do its fixed alignments use? | for example 1/sqrt(2) or 0.707 |
+| `q_butterworth`, `q_bessel` | Which exact Q do its Butterworth and Bessel filters use? (Linkwitz-Riley is Q 0.5 on every DAC.) | for example 1/sqrt(2) or 0.707 |
+| `validated_types` | Which filter types match exports of the manufacturer's tuning software? | `filter_type_mask({...})` with those types, or `all_filter_types_except({...})` with the others |
 
 Every profile covers every `FilterType`. The conventions for each filter come from the strongest evidence available
 ([FILTERS.md](FILTERS.md#how-a-dacs-filters-are-chosen)):
@@ -129,7 +127,9 @@ Every profile covers every `FilterType`. The conventions for each filter come fr
 
 Each profile below records the source of each filter in its Source column. In that column, "exports" means the
 profile's biquads match exports of the manufacturer's tuning software. A filter whose source is a reference
-implementation or `STANDARD_PROFILE` has no exports behind it yet.
+implementation or `STANDARD_PROFILE` has no exports behind it yet. The profile's `validated_types`
+names the filter types whose source is exports, and `validated` is true for each of these designs that returns `ok` true
+([validated](API.md#validated)).
 
 The limits the manufacturer's tuning software accepts (frequency, gain, Q, bandwidth and ripple) belong with the
 profile's documentation. Applying them, by clamping a setting or by not accepting it, is the caller's responsibility.
@@ -151,7 +151,7 @@ source:
 | Bass Shelf, Treble Shelf | `BASS_SHELF`, `TREBLE_SHELF` | bass and treble shelf, rule `BEYOND_6DB` | exports |
 | Low Shelf, High Shelf | `LOW_SHELF`, `HIGH_SHELF` | RBJ low and high shelf, `q` | exports |
 | Low / High Pass, Butterworth (1st order) | `BUTTERWORTH_LOW_PASS_1`, `BUTTERWORTH_HIGH_PASS_1` | 1st order low and high pass | exports |
-| Low / High Pass, Variable Q (2nd order) | `VARIABLE_Q_LOW_PASS_2`, `VARIABLE_Q_HIGH_PASS_2` | 2nd order low and high pass, `q` | `STANDARD_PROFILE` (RBJ cookbook formula) |
+| Low / High Pass, Variable Q (2nd order) | `VARIABLE_Q_LOW_PASS_2`, `VARIABLE_Q_HIGH_PASS_2` | 2nd order low and high pass, `q` | exports |
 | Low / High Pass, Butterworth (2nd order) | `BUTTERWORTH_LOW_PASS_2`, `BUTTERWORTH_HIGH_PASS_2` | 2nd order low and high pass, Q = 1/sqrt(2) | exports |
 | Low / High Pass, Linkwitz-Riley (2nd order) | `LINKWITZ_RILEY_LOW_PASS_2`, `LINKWITZ_RILEY_HIGH_PASS_2` | 2nd order low and high pass, Q = 0.5 | exports |
 | Low / High Pass, Bessel (2nd order) | `BESSEL_LOW_PASS_2`, `BESSEL_HIGH_PASS_2` | 2nd order low and high pass, Q = 1/sqrt(3) exactly | exports |
@@ -164,7 +164,6 @@ The second table lists each `FilterType` that has no filter of its own in the ma
 
 | `FilterType` | Formula and width | Source |
 |---|---|---|
-| `PEAKING_EQ_ANALOG_MATCHED` | Orfanidis 1997 peak matched to the RBJ peak's analog response, `q` | the same on every profile ([FILTERS.md](FILTERS.md#peaking-matched-to-its-analog-response)) |
 | `ALL_PASS_1` | 1st order all pass | reference implementation (its delay) |
 
 The reference implementation for `ALL_PASS_1` is the crossover fork of the ESPHome tas58xx component
@@ -211,7 +210,6 @@ The second table lists each `FilterType` that has no filter of its own in the ma
 | `FilterType` | Formula and width | Source |
 |---|---|---|
 | `PEAKING_EQ` | RBJ peaking equalizer, `q` | `STANDARD_PROFILE` |
-| `PEAKING_EQ_ANALOG_MATCHED` | Orfanidis 1997 peak matched to the RBJ peak's analog response, `q` | the same on every profile ([FILTERS.md](FILTERS.md#peaking-matched-to-its-analog-response)) |
 | `LOW_SHELF`, `HIGH_SHELF` | RBJ low and high shelf, `q`: the shelf of the manufacturer's tuning software has no Q | `STANDARD_PROFILE` |
 | `ALL_PASS_1` | 1st order all pass: the "Phase Shift" of the manufacturer's tuning software is 2nd order | reference implementation |
 
@@ -252,17 +250,46 @@ The second table lists each `FilterType` that has no filter of its own in the ma
 | `FilterType` | Formula and width | Source |
 |---|---|---|
 | `EQUALIZER_BY_Q`, `PEAKING_EQ` | RBJ peaking equalizer, `q` | `STANDARD_PROFILE` |
-| `PEAKING_EQ_ANALOG_MATCHED` | Orfanidis 1997 peak matched to the RBJ peak's analog response, `q` | the same on every profile ([FILTERS.md](FILTERS.md#peaking-matched-to-its-analog-response)) |
 | `LOW_SHELF`, `HIGH_SHELF` | RBJ low and high shelf, `q` | `STANDARD_PROFILE` |
 | `CHEBYSHEV_LOW_PASS_2`, `CHEBYSHEV_HIGH_PASS_2` | 2nd order Chebyshev low and high pass; `ripple_db` as given (positive) | `STANDARD_PROFILE` |
 | `BAND_PASS` | Mitra band pass, `bandwidth_hz`, Q = f / BW | the profile's `band_formula`, which its notch and all pass set |
 | `ALL_PASS_1` | 1st order all pass | `STANDARD_PROFILE` |
+
+The notch of the manufacturer's tuning software for this codec multiplies b0, b1 and b2 by its gain setting. `NOTCH`
+takes no gain on any profile, so for a notch with a gain the caller multiplies b0, b1 and b2 by
+`db_to_linear(gain_db)`.
 
 Limits: the exports cover 100 Hz to 20 kHz and -10 to +12 dB. The TLV320AIC3204's 1.23 coefficients hold every cut, and
 a boost is scaled down to fit ([Boosts on the TAS57xx](API.md#boosts-on-the-tas57xx)). The number of biquads depends on
 the codec's processing block.
 
 The formulas and their published sources are described in [FILTERS.md](FILTERS.md).
+
+## A DAC defined in your own project
+
+A profile and a biquad format are plain constants, so a project can define them in its own code and use a DAC the
+library does not list, without a change to the library:
+
+```cpp
+constexpr DacProfile MY_DAC_PROFILE{/* the fields of the table above */};
+constexpr BiquadFormat MY_DAC_EQ_FORMAT{/* the fields of the biquad format table */};
+
+const DesignResult d = design_biquad(48000.0, MY_DAC_PROFILE, FilterType::FILTER_TYPE_BASS_SHELF, 100.0,
+                                     {.gain_db = 3.0});
+uint8_t bytes[MAX_PACKED_BIQUAD_BYTES];
+const PackResult r = pack_biquad(MY_DAC_EQ_FORMAT, d.biquad, bytes);
+```
+
+The TLV320AIC3204's profile and format, defined this way, give the same bytes as the built-in ones. Three rules apply:
+
+- The format is passed to `pack_biquad(format, ...)`; naming it in the call, `pack_biquad<FORMAT>()`, is for the
+  built-in formats ([pack_biquad](API.md#pack_biquad)).
+- The profile chooses among the formulas the library has.
+- In a build with `MICRO_DSP_SELECTED_PROFILES`, the profile can use the formulas that the selected profiles use
+  ([build options](API.md#build-options)).
+
+A DAC that others can use is welcome in the library: see
+[what a pull request requires](#a-pull-request-for-a-new-dac-requires).
 
 ## Finding the profile from exported biquads
 
@@ -294,15 +321,13 @@ A pull request that adds a DAC includes the following:
 
 - The biquad format constants (one per processing block), in `include/micro_dsp_formats.h`, with a source comment above
   each: the datasheet or application note, and the section, for every fact of the biquad format.
-- The names of the DAC family and of its processing blocks, as constants beside the others in the same file: a firmware
-  then holds only the names of the formats it uses.
 - For each biquad format, a `template PackResult pack_biquad<...>` line at the end of `src/micro_dsp_formats.cpp`, so a
   caller can name the format in the call ([pack_biquad](API.md#pack_biquad)), and the format in `test/named_format.cpp`.
 - The `DacProfile` constant, in `include/micro_dsp.h`, and its table in this file. The table gives, for each filter,
   the filter of the manufacturer's tuning software, the `FilterType`, the formula, the width and the source. It names the software
   and the version the coefficients come from, and the reference implementation if one is used.
 - Evidence: the CSV file you ran `find_conventions` on and its output, or, without an export, coefficients from the
-  datasheet or an application note.
+  datasheet or an application note. `validated_types` names only the filter types that the exports show.
 - If the C interface should offer the new biquad formats, a handle for each in `include/micro_dsp_c.h` and
   `src/micro_dsp_c.cpp`.
 

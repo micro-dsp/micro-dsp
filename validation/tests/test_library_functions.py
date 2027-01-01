@@ -5,8 +5,6 @@ library_driver.cpp; test_dac_filters.py has the DAC filters):
 
 - design_formula: every FilterFormula over the grid, against the published recipe its name gives
   (reference/recipes.py); an impossible input is the flat biquad with ok false.
-  PEAKING_ANALOG_MATCHED (Orfanidis 1997) has no closed recipe here: it is held to what defines it, 0 dB at DC, the
-  set gain at the frequency, and at Nyquist the gain of the analog RBJ peak there
 - design_gain_biquad, db_to_linear: 10^(dB / 20), negated when inverted; a gain too large for a double is ok false
 - q_from_octaves: the RBJ cookbook's 1 / (2 sinh(ln 2 / 2 N w0 / sin w0)); bandwidth_hz_from_octaves:
   f (2^(N/2) - 2^(-N/2)); both 0 for impossible inputs
@@ -22,13 +20,11 @@ import pytest
 from mpmath import mp, mpf
 
 from reference import library, profiles, recipes as r, response
+from reference.limits import FLAT, within_limits
 
 mp.dps = 50
 DATA = library.outputs()
 FORMULA_CASES = [k for k in DATA["cases"] if k.get("function") == "design_formula"]
-FLAT = [1, 0, 0, 0, 0]
-DESIGN_RELATIVE = 1e-12  # the limits of test_dac_filters.py
-SUM_FLOOR = 1e-15  # times the larger of 1 and the side's largest coefficient, as test_dac_filters.py
 DOUBLE_RELATIVE = 1e-13  # a double precision result against 50 digits
 DOUBLE_GAIN = 1e-9  # a double precision design's |H| at a frequency against 50 digits (relative)
 # calculate_gain_db against 50 digits, in dB. The library's sin^2 form (docs/FILTERS.md#magnitude) loses digits
@@ -41,7 +37,6 @@ def _bandwidth(kind):
 
 
 FORMULAS = {  # FilterFormula (no prefix) -> its recipe, as include/micro_dsp.h describes each one
-    "ALL_PASS": lambda fs, f, g, q, ripple: (mpf(1), mpf(0), mpf(0), mpf(1), mpf(0), mpf(0)),
     "EQUALIZER": lambda fs, f, g, q, ripple: r.zolzer_peak_no_tan(fs, f, mpf(f) / mpf(q), g),
     "PEAKING": lambda fs, f, g, q, ripple: r.rbj_peaking(fs, f, q, g),
     "LOW_SHELF": lambda fs, f, g, q, ripple: r.rbj_low_shelf(fs, f, q, g),
@@ -65,15 +60,6 @@ FORMULAS = {  # FilterFormula (no prefix) -> its recipe, as include/micro_dsp.h 
 }
 
 
-def within_limits(ours, library):
-    """As test_dac_filters.py: the coefficients, and each side's sum, within DESIGN_RELATIVE."""
-    if any(abs(float(x) - y) > DESIGN_RELATIVE * max(1.0, abs(y)) for x, y in zip(ours, library)):
-        return False
-    sides = ((ours[:3], library[:3]), ([1, ours[3], ours[4]], [1, library[3], library[4]]))
-    return all(abs(float(sum(x)) - sum(y)) <= DESIGN_RELATIVE * abs(float(sum(x))) + SUM_FLOOR * max(1.0, *map(abs, y))
-               for x, y in sides)
-
-
 def impossible(case):
     """The documented impossible inputs (docs/FILTERS.md) that occur in the grid: a bandwidth formula's
     half bandwidth of 90 degrees or more, and the centred band pass reaching 0 Hz or Nyquist."""
@@ -91,43 +77,8 @@ def close(ours, library, relative=DOUBLE_RELATIVE):
     return abs(mpf(library) - ours) <= relative * abs(ours)
 
 
-ANALOG_MATCHED = "PEAKING_ANALOG_MATCHED"
-
-
 def test_every_formula_is_in_the_outputs():
-    assert {k["formula"] for k in FORMULA_CASES} == set(FORMULAS) | {ANALOG_MATCHED}
-
-
-def _gain(coefficients, fs, f):
-    b0, b1, b2, a1, a2 = (mpf(x) for x in coefficients)
-    return response.magnitude((b0, b1, b2, mpf(1), a1, a2), response.w_of(fs, f))
-
-
-def test_peaking_analog_matched():
-    """0 dB at DC, 10^(gain / 20) at the frequency, and at Nyquist the analog RBJ peak's gain there:
-    |H(j W)|^2 = ((1 - W^2)^2 + G W^2 / Q^2) / ((1 - W^2)^2 + W^2 / (G Q^2)), W = pi / w0, G = 10^(|gain| / 20)
-    (inverted for a cut)."""
-    failures, refused = [], 0
-    for case in (k for k in FORMULA_CASES if k["formula"] == ANALOG_MATCHED):
-        fs, f, g, q = case["fs"], case["frequency_hz"], mpf(case["gain_db"]), mpf(case["q"])
-        library = case["coefficients"]
-        if not case["ok"]:
-            refused += 1
-            if library != FLAT:
-                failures.append(f"ok false but not flat: {case}")
-            continue
-        big_g = mp.power(10, abs(g) / 20)
-        w2 = (mp.pi / response.w_of(fs, f)) ** 2
-        y = (1 - w2) ** 2
-        nyquist = mp.sqrt((y + big_g * w2 / q**2) / (y + w2 / (big_g * q**2)))
-        if g < 0:
-            nyquist = 1 / nyquist
-        for at, want in ((0, mpf(1)), (f, mp.power(10, g / 20)), (fs / 2, nyquist)):
-            got = _gain(library, fs, at)
-            if abs(got - want) > DOUBLE_GAIN * want:
-                failures.append(f"{case}: at {at} Hz {mp.nstr(got, 12)}, want {mp.nstr(want, 12)}")
-    print(f"\n{ANALOG_MATCHED}: {refused} settings refused (ok false)")
-    assert not failures, "\n".join(failures[:10])
+    assert {k["formula"] for k in FORMULA_CASES} == set(FORMULAS)
 
 
 @pytest.mark.parametrize("formula", sorted(FORMULAS))

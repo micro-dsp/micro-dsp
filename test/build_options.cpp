@@ -28,8 +28,6 @@ static F formula_of(FilterType t, int p) {
       return p == 0 ? F::FILTER_FORMULA_PEAKING : F::FILTER_FORMULA_EQUALIZER;
     case FilterType::FILTER_TYPE_PEAKING_EQ:
       return F::FILTER_FORMULA_PEAKING;
-    case FilterType::FILTER_TYPE_PEAKING_EQ_ANALOG_MATCHED:
-      return F::FILTER_FORMULA_PEAKING_ANALOG_MATCHED;
     case FilterType::FILTER_TYPE_BASS_SHELF:
       return F::FILTER_FORMULA_BASS_SHELF;
     case FilterType::FILTER_TYPE_TREBLE_SHELF:
@@ -65,7 +63,7 @@ static F formula_of(FilterType t, int p) {
     case FilterType::FILTER_TYPE_ALL_PASS_2:
       return mitra ? F::FILTER_FORMULA_ALL_PASS_SECOND_ORDER : F::FILTER_FORMULA_ALL_PASS_SECOND_ORDER_RBJ;
   }
-  return F::FILTER_FORMULA_ALL_PASS;
+  return F::FILTER_FORMULA_PEAKING;  // not reached
 }
 
 // The width a filter type takes
@@ -91,7 +89,7 @@ int main(int argc, char **argv) {
   // the formulas the build holds: those of a selected type on a selected profile, and those of a selected type that is
   // the same formula on every profile (a profile of the caller's own can use them whichever profiles are selected)
   bool built[32] = {};
-  for (int t = 0; t < 24; t++) {
+  for (int t = 0; t < 23; t++) {
     const FilterType type = static_cast<FilterType>(t);
     const bool profile_independent = formula_of(type, 0) == formula_of(type, 1) && formula_of(type, 1) == formula_of(type, 2) &&
                                      formula_of(type, 2) == formula_of(type, 3);
@@ -100,7 +98,7 @@ int main(int argc, char **argv) {
         built[static_cast<int>(formula_of(type, p))] = true;
   }
   int wrong = 0;
-  for (int t = 0; t < 24; t++)
+  for (int t = 0; t < 23; t++)
     for (int p = 0; p < 4; p++) {
       const FilterType type = static_cast<FilterType>(t);
       const bool want_ok = ((types >> t) & 1u) != 0 && built[static_cast<int>(formula_of(type, p))];

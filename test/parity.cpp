@@ -51,7 +51,6 @@ static const Type TYPES[] = {
     {FilterFormula::FILTER_FORMULA_EQUALIZER, "equalizer", Parameter::Q},
     {FilterFormula::FILTER_FORMULA_PEAKING, "peaking", Parameter::Q},
     {FilterFormula::FILTER_FORMULA_PEAKING_3DB_FROM_PEAK, "peaking_3db_from_peak", Parameter::Q},
-    {FilterFormula::FILTER_FORMULA_PEAKING_ANALOG_MATCHED, "peaking_analog_matched", Parameter::Q},
     {FilterFormula::FILTER_FORMULA_BASS_SHELF, "bass_shelf", Parameter::NONE},
     {FilterFormula::FILTER_FORMULA_TREBLE_SHELF, "treble_shelf", Parameter::NONE},
     {FilterFormula::FILTER_FORMULA_LOW_SHELF, "low_shelf", Parameter::Q},

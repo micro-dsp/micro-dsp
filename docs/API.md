@@ -64,7 +64,7 @@ The table describes the version macro:
 
 | Name | Value |
 |---|---|
-| `MICRO_DSP_VERSION` | a macro in `include/micro_dsp_version.h` (valid as C and C++) that holds the version as a string, for example `"0.4.2"`; it is the same as `version` in `idf_component.yml` |
+| `MICRO_DSP_VERSION` | a macro in `include/micro_dsp_version.h` (valid as C and C++) that holds the version as a string, for example `"0.5.0"`; it is the same as `version` in `idf_component.yml` |
 
 ## Types
 
@@ -95,13 +95,12 @@ and `TI_TAS57XX_PROFILE` in that order. `TI_AIC3XXX_PROFILE` gives the same as `
 | `EQUALIZER_BY_Q` | gain at the centre | `q` | | the centre | the profile's `equalizer_by_q`: RBJ peakingEQ / Zolzer / Orfanidis |
 | `EQUALIZER_BY_BANDWIDTH` | gain at the centre | `bandwidth_hz` | | the centre | the profile's `equalizer_by_bandwidth`, with the Q from its `bandwidth_to_q`: RBJ peakingEQ, Q = f / BW / Zolzer, Q = f / BW / Zolzer, Q from the prewarped bandwidth |
 | `PEAKING_EQ` | gain at the centre | `q` | | the centre | RBJ peakingEQ on every profile |
-| `PEAKING_EQ_ANALOG_MATCHED` | gain at the centre | `q` | | the centre | Orfanidis 1997 on every profile: the RBJ peak's analog response, also near Nyquist; Q as `PEAKING_EQ`, and a cut is the exact inverse of the boost ([details](FILTERS.md#peaking-matched-to-its-analog-response)) |
 | `BASS_SHELF`, `TREBLE_SHELF` | gain on the shelf | | | placed by the profile's `shelf_rule` | RBJ shelf at Q 1/sqrt(2) with the frequency at: the half gain point / beyond 6 dB / from 6 dB ([details](FILTERS.md#bass-and-treble-shelf)) |
 | `LOW_SHELF`, `HIGH_SHELF` | gain on the shelf | `q` | | the RBJ cookbook shelf midpoint | RBJ cookbook shelf on every profile |
 | `BUTTERWORTH_LOW_PASS_1`, `BUTTERWORTH_HIGH_PASS_1` | gain in the pass band | | | the -3 dB point | 1st order Butterworth on every profile |
 | `VARIABLE_Q_LOW_PASS_2`, `VARIABLE_Q_HIGH_PASS_2` | gain in the pass band | `q` | | the corner | RBJ cookbook LPF / HPF on every profile |
 | `BUTTERWORTH_LOW_PASS_2`, `BUTTERWORTH_HIGH_PASS_2` | gain in the pass band | | | the corner | RBJ cookbook LPF / HPF at the profile's `q_butterworth`: Q = 1/sqrt(2) / 1/sqrt(2) / 0.707 |
-| `LINKWITZ_RILEY_LOW_PASS_2`, `LINKWITZ_RILEY_HIGH_PASS_2` | gain in the pass band | | | the corner | RBJ cookbook LPF / HPF at `q_linkwitz_riley`: Q = 0.5 on every profile |
+| `LINKWITZ_RILEY_LOW_PASS_2`, `LINKWITZ_RILEY_HIGH_PASS_2` | gain in the pass band | | | the corner | RBJ cookbook LPF / HPF at Q = 0.5 on every profile |
 | `BESSEL_LOW_PASS_2`, `BESSEL_HIGH_PASS_2` | gain in the pass band | | | the corner | RBJ cookbook LPF / HPF at `q_bessel`: Q = 1/sqrt(3) / 1/sqrt(3) / 0.58 |
 | `CHEBYSHEV_LOW_PASS_2`, `CHEBYSHEV_HIGH_PASS_2` | gain in the pass band | | yes | the ripple band edge | 2nd order Chebyshev type I on every profile ([the Chebyshev pass band](#the-chebyshev-pass-band)) |
 | `NOTCH`, `BAND_PASS` | | `bandwidth_hz` | | the centre | Q = f / BW on every profile; the profile's `band_formula`: RBJ / Mitra / Mitra |
@@ -114,7 +113,7 @@ The flat biquad and a gain are not filter types: they are the constant `FLAT_BIQ
 [design_gain_biquad](#design_gain_biquad).
 
 The values are numbered in the order of the table from 0 (`FILTER_TYPE_EQUALIZER_BY_Q` = 0,
-`FILTER_TYPE_ALL_PASS_2` = 23). The order groups the filters by what they do: a new filter goes in its group, so
+`FILTER_TYPE_ALL_PASS_2` = 22). The order groups the filters by what they do: a new filter goes in its group, so
 while the version is 0.x the numbers can change. A value outside that range gives `ok` false.
 
 ### FilterSettings
@@ -155,7 +154,6 @@ The rules for the fields are as follows:
 
 ```cpp
 struct DacProfile {  // micro_dsp::DacProfile, the same struct as C's micro_dsp_dac_profile
-  const char *name;
   EqualizerFormula equalizer_by_q;          // RBJ, ZOLZER or ORFANIDIS, for EQUALIZER_BY_Q
   EqualizerFormula equalizer_by_bandwidth;  // RBJ, ZOLZER or ORFANIDIS, for EQUALIZER_BY_BANDWIDTH
   BandwidthToQ bandwidth_to_q;              // F_OVER_BW or PREWARPED, for EQUALIZER_BY_BANDWIDTH
@@ -163,7 +161,7 @@ struct DacProfile {  // micro_dsp::DacProfile, the same struct as C's micro_dsp_
   ShelfRule shelf_rule;                     // HALF_GAIN, BEYOND_6DB or FROM_6DB, for BASS_SHELF, TREBLE_SHELF
   double q_butterworth;
   double q_bessel;
-  double q_linkwitz_riley;
+  uint32_t validated_types = 0;             // the filter types confirmed on this DAC, as filter_type_mask() makes them
 };
 ```
 
@@ -196,12 +194,11 @@ TLV320AIC3xxx measure it on the prewarped axis.
 The notch, band pass and all pass always use Q = f / BW: that is the Mitra formulas' own definition, and the
 TAS57xx exports match it.
 
-A profile is plain constant data, held in flash: 40 bytes on the ESP32 and on a 64-bit host. A caller
+A profile is plain constant data, held in flash: 32 bytes on the ESP32 and on a 64-bit host. A caller
 can define its own profile with designated initializers, as the built-in profiles are defined:
 
 ```cpp
 inline constexpr DacProfile MY_DAC{
-    .name = "My DAC",
     .equalizer_by_q = EqualizerFormula::EQUALIZER_FORMULA_RBJ,
     .equalizer_by_bandwidth = EqualizerFormula::EQUALIZER_FORMULA_RBJ,
     .bandwidth_to_q = BandwidthToQ::BANDWIDTH_TO_Q_F_OVER_BW,
@@ -209,9 +206,13 @@ inline constexpr DacProfile MY_DAC{
     .shelf_rule = ShelfRule::SHELF_RULE_HALF_GAIN,
     .q_butterworth = 0.707,
     .q_bessel = 0.58,
-    .q_linkwitz_riley = 0.5,
+    .validated_types = filter_type_mask({FilterType::FILTER_TYPE_NOTCH}),
 };
 ```
+
+`validated_types` names the filter types whose designs the profile's author has compared with the DAC's tuning software
+([validated](#validated)). `filter_type_mask()` makes the value from a list of filter types, and
+`all_filter_types_except()` from the list of the others. Left out, it is 0: none.
 
 A caller that wants one formula on any DAC copies a profile and changes one field. For example, the Orfanidis
 equalizer with the other filters as the RBJ cookbook has them:
@@ -220,6 +221,7 @@ equalizer with the other filters as the RBJ cookbook has them:
 constexpr DacProfile ORFANIDIS_EQ = [] {
   DacProfile p = STANDARD_PROFILE;
   p.equalizer_by_q = EqualizerFormula::EQUALIZER_FORMULA_ORFANIDIS;
+  p.validated_types = 0;  // the copy's list describes the original
   return p;
 }();
 ```
@@ -231,12 +233,12 @@ are not, it uses the conventions of a reference implementation or of `STANDARD_P
 which for each filter. Those filters can change once exports become available. The biquad format, how the DAC's DSP
 stores its coefficients, is separate from its profile: see [biquad formats](#biquad-formats).
 
-| Profile | DACs | `equalizer_by_q` | `equalizer_by_bandwidth` | `bandwidth_to_q` | `band_formula` | `shelf_rule` | Q Butterworth / Bessel / Linkwitz-Riley | Sources |
+| Profile | DACs | `equalizer_by_q` | `equalizer_by_bandwidth` | `bandwidth_to_q` | `band_formula` | `shelf_rule` | Q Butterworth / Bessel | Sources |
 |---|---|---|---|---|---|---|---|---|
-| `STANDARD_PROFILE` | none: the industry conventions (RBJ cookbook) | `RBJ` | `RBJ` | `F_OVER_BW` | `RBJ` | `HALF_GAIN` | 1/sqrt(2) / 1/sqrt(3) / 0.5 | [FILTERS.md](FILTERS.md#how-a-dacs-filters-are-chosen) |
-| `TI_TAS58XX_PROFILE` | TAS5805M, TAS5825M | `ZOLZER` | `ZOLZER` | `F_OVER_BW` | `MITRA` | `BEYOND_6DB` | 1/sqrt(2) / 1/sqrt(3) / 0.5 | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas58xx-tas5805m-tas5825m) |
-| `TI_TAS57XX_PROFILE` | TAS5754M, TAS5756M | `ORFANIDIS` | `ZOLZER` | `PREWARPED` | `MITRA` | `FROM_6DB` | 0.707 / 0.58 / 0.5 | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas57xx-tas5754m-tas5756m) |
-| `TI_AIC3XXX_PROFILE` | TLV320AIC3204 | `RBJ` | `ZOLZER` | `PREWARPED` | `MITRA` | `FROM_6DB` | 0.707 / 0.58 / 0.5 | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204) |
+| `STANDARD_PROFILE` | none: the industry conventions (RBJ cookbook) | `RBJ` | `RBJ` | `F_OVER_BW` | `RBJ` | `HALF_GAIN` | 1/sqrt(2) / 1/sqrt(3) | [FILTERS.md](FILTERS.md#how-a-dacs-filters-are-chosen) |
+| `TI_TAS58XX_PROFILE` | TAS5805M, TAS5825M | `ZOLZER` | `ZOLZER` | `F_OVER_BW` | `MITRA` | `BEYOND_6DB` | 1/sqrt(2) / 1/sqrt(3) | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas58xx-tas5805m-tas5825m) |
+| `TI_TAS57XX_PROFILE` | TAS5754M, TAS5756M | `ORFANIDIS` | `ZOLZER` | `PREWARPED` | `MITRA` | `FROM_6DB` | 0.707 / 0.58 | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tas57xx-tas5754m-tas5756m) |
+| `TI_AIC3XXX_PROFILE` | TLV320AIC3204 | `RBJ` | `ZOLZER` | `PREWARPED` | `MITRA` | `FROM_6DB` | 0.707 / 0.58 | [ADDING_A_DAC.md](ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204) |
 
 ### Biquad
 
@@ -288,6 +290,7 @@ and when a1 or a2 does not fit:
 struct [[nodiscard]] DesignResult {
   Biquad biquad;
   bool ok;
+  bool validated;
 };
 ```
 
@@ -296,6 +299,24 @@ finite number, and for a formula the build leaves out. `biquad` is then the flat
 for [design_gain_biquad](#design_gain_biquad).
 
 The flat biquad is safe to write to the DSP, so a caller that only logs a failure can still pass `biquad` on.
+
+#### validated
+
+`validated` is true when the design is confirmed against its primary source: the manufacturer's tuning software for a
+DAC's profile, the published formulas for `STANDARD_PROFILE`. It is information for the caller, for example to show beside a
+filter in a user interface: a design with `validated` false is a correct filter, made with a published formula. The
+table lists its value for each kind of design:
+
+| Design | `validated` |
+|---|---|
+| `design_biquad()` with a DAC's built-in profile | true for the filter types whose designs match exports of the manufacturer's tuning software; false for those that use a reference implementation or a standard formula. The Source columns of [ADDING_A_DAC.md](ADDING_A_DAC.md#the-dac-profile-from-the-manufacturers-tuning-software) show which |
+| `design_biquad()` with `STANDARD_PROFILE` | true: its filters are designed according to published formulas, which the library's tests and validation check against |
+| `design_biquad()` with a profile of the caller's own | true for the filter types in its `validated_types` |
+| `design_gain_biquad()`, `design_linkwitz_transform()` | true: each is one published formula |
+| any design with `ok` false | false |
+
+The low and the high pass of a pair share their Q and differ only in direction. Where the exports hold one of the pair,
+`validated` is true for both.
 
 ### PeakResult
 
@@ -357,8 +378,7 @@ if (!hp.ok) {
 - the width the filter type uses not given, or not a finite positive number;
 - a bandwidth whose Q is impossible: with `PREWARPED`, a bandwidth at or above sample_rate / 2;
 - a band wider than everything up to Nyquist. For the notch, band pass, all pass and the Orfanidis equalizer, that is
-  a half bandwidth w0 / 2Q of 90 degrees or more. For `PEAKING_EQ_ANALOG_MATCHED`, it is a half bandwidth of its analog
-  band edges, `dw / 2`, of 90 degrees or more;
+  a half bandwidth w0 / 2Q of 90 degrees or more;
 - for the Mitra band pass, a band that reaches below 0 Hz or above sample_rate / 2, which is always so below Q 0.5.
 
 Narrower limits, such as the ranges the manufacturer's tuning software accepts, are the caller's to apply.
@@ -662,7 +682,7 @@ fields in the order of the table below:
 
 ```cpp
 inline constexpr BiquadFormat EXAMPLE_DAC_EQ{
-    "Example DAC", "EQ", 8, 24, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_NONE, Endian::ENDIAN_LITTLE,
+    8, 24, Scale::SCALE_POWER_OF_TWO, 4, Padding::PADDING_NONE, Endian::ENDIAN_LITTLE,
     Overflow::OVERFLOW_SCALE_NUMERATOR, Biquad{1.0, 1.0, 1.0, -1.0, -1.0},
     {Coefficient::COEFFICIENT_B0, Coefficient::COEFFICIENT_B1, Coefficient::COEFFICIENT_B2,
      Coefficient::COEFFICIENT_A1, Coefficient::COEFFICIENT_A2}};
@@ -672,8 +692,6 @@ The table lists the members of a format, in order, and what each one holds:
 
 | Member (all `const`) | Meaning |
 |---|---|
-| `const char *chip_family` | the chip family, for example `"TI TAS58xx (TAS5805M, TAS5825M)"` |
-| `const char *processing_block` | the block as the datasheet names it, for example `"EQ"` or `"bass enhancer"` |
 | `uint8_t integer_bits` | the integer bits, including the sign bit: 5 for 5.27, 1 for 1.23 |
 | `uint8_t fraction_bits` | the fraction bits: 27 for 5.27, 23 for 1.23 |
 | `Scale scale` | the value of 1.0, as [Scale](#scale) |
@@ -771,16 +789,16 @@ const PackResult r = pack_biquad<TI_TAS58XX_EQ_FORMAT>(d.biquad, bytes);  // the
 The result and the bytes are those of the first two forms. The compiler knows the format, so it leaves out the code that
 the format does not use. `FORMAT` is one of the built-in biquad formats below. A format chosen at run time, and a format
 of the caller's own, use the first two forms; a format of the caller's own given as `FORMAT` does not link. The table
-gives the size of `pack_biquad()` in a firmware, with what it calls in the library, the format's constant and its names
-(ESP32, GCC 15.2, `-Os`, linked with `--gc-sections`). A firmware holds only the versions it calls:
+gives the size of `pack_biquad()` in a firmware, with what it calls in the library and the format's constant (0.5.0,
+ESP32, GCC 15.2, `-Os`, linked with `--gc-sections`). A firmware holds only the versions it calls:
 
 | Calls | Size |
 |---|---|
-| `pack_biquad(format, ...)`, for any format | 1,678 bytes |
-| `pack_biquad<TI_TAS58XX_EQ_FORMAT>()` | 1,239 bytes |
-| `pack_biquad<TI_TAS57XX_EQ_FORMAT>()` | 876 bytes |
-| `pack_biquad<TI_AIC32X4_EQ_FORMAT>()` | 886 bytes |
-| two of them, for the TAS58xx and the TLV320AIC3204 | 2,004 bytes |
+| `pack_biquad(format, ...)`, for any format | 1,643 bytes |
+| `pack_biquad<TI_TAS58XX_EQ_FORMAT>()` | 1,220 bytes |
+| `pack_biquad<TI_TAS57XX_EQ_FORMAT>()` | 849 bytes |
+| `pack_biquad<TI_AIC32X4_EQ_FORMAT>()` | 849 bytes |
+| two of them, for the TAS58xx and the TLV320AIC3204 | 1,944 bytes |
 
 ### Biquad formats
 
@@ -910,11 +928,11 @@ cg.add_build_flag("-DMICRO_DSP_WITH_PROFILE_TI_TAS58XX")
 Pass the defines as build flags. `cg.add_define()` does not work for this: it writes ESPHome's `defines.h`, which the
 library does not include.
 
-Measured with 0.3.0 on an ESP32 (ESP-IDF 6.1.1, `-Os`), the design code a firmware links (`design_biquad()` with what
-it calls, linked alone with `--gc-sections`, the maths library's functions not included) is about 9.1 KB with every
-filter type on every profile. With the equalizer by Q, the low and high shelf and the low and high pass, built for
-`TI_TAS58XX_PROFILE` only, it is about 4.6 KB, and with the equalizer by Q alone on that profile about 2.8 KB. The same
-filter types built for every profile are about 5.5 KB. On an ESP32-S3 it is within 10 bytes of these figures.
+With 0.5.0 on an ESP32 (GCC 15.2, `-Os`), the design code in a linked firmware (`design_biquad()` with what it calls,
+linked with `--gc-sections`, the maths library's functions not included) is about 6.7 KB with every filter type on every
+profile. With the equalizer by Q, the low and high shelf and the low and high pass, built for `TI_TAS58XX_PROFILE` only,
+it is about 3.7 KB, and with the equalizer by Q alone on that profile about 2.5 KB. The same five filter types built for
+every profile are about 4.4 KB. On an ESP32-S3 it is within 10 bytes of these figures.
 
 ## Tasks, interrupts and stack
 
