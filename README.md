@@ -24,7 +24,9 @@ packed biquads match the biquads exported from the manufacturer's tuning softwar
 the TLV320AIC3xxx codecs (TLV320AIC3204), the profile gives the same 24 bit coefficients as the manufacturer's tuning
 software, rounded as that software rounds them, for the equalizer set by bandwidth, the bass and treble shelves, the
 1st order Butterworth low and high pass, the 2nd order low and high pass (variable Q, Butterworth, Linkwitz-Riley and
-Bessel), the notch and the 2nd order all pass ([details](docs/ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)).
+Bessel), the notch and the 2nd order all pass ([details](docs/ADDING_A_DAC.md#ti-tlv320aic3xxx-tlv320aic3204)). For the
+PCM512x (PCM5121, PCM5122), the biquad format is taken from TI's datasheet and the profile makes the same choices as
+the TLV320AIC3xxx's ([details](docs/ADDING_A_DAC.md#ti-pcm512x-pcm5121-pcm5122)).
 
 Where to read more:
 
@@ -117,6 +119,7 @@ which `tools/find_conventions` can determine using biquads exported from the man
 | `TI_TAS58XX_PROFILE` | TI TAS5805M, TAS5825M |
 | `TI_TAS57XX_PROFILE` | TI TAS5754M, TAS5756M |
 | `TI_AIC3XXX_PROFILE` | TI TLV320AIC3204 |
+| `TI_PCM512X_PROFILE` | TI PCM5121, PCM5122 |
 
 ### Filter types
 
@@ -198,11 +201,12 @@ A firmware made for one DAC can name the format in the call instead,
 ([pack_biquad](docs/API.md#pack_biquad)).
 
 The table below lists the biquad formats `pack_biquad()` takes and, for each one, the DSP and the biquads it is for.
-The TAS57xx and the TLV320AIC3204 store b0 in 1.23 (-1 to just under 1), so every boost is scaled down to fit and its level drops by
-`numerator_scale`. The caller makes the level up after the EQ, with the DAC's volume or a later gain stage, or sets the
-EQ by cutting rather than boosting ([details](docs/API.md#boosts-on-the-tas57xx)). In 5.27 the gains that fit each type
-without scaling are listed in [FILTERS.md](docs/FILTERS.md#gains-that-fit-without-scaling). The arguments are described
-in [pack_biquad](docs/API.md#pack_biquad), and its diagram is in [API_MAP](docs/API_MAP.md#pack_biquad).
+The TAS57xx, the TLV320AIC3204 and the PCM512x store b0 in 1.23 (-1 to just under 1), so every boost is scaled down to
+fit and its level drops by `numerator_scale`. The caller makes the level up after the EQ, with the DAC's volume or a
+later gain stage, or sets the EQ by cutting rather than boosting ([details](docs/API.md#boosts-on-the-tas57xx)). In 5.27
+the gains that fit each type without scaling are listed in [FILTERS.md](docs/FILTERS.md#gains-that-fit-without-scaling).
+The arguments are described in [pack_biquad](docs/API.md#pack_biquad), and its diagram is in
+[API_MAP](docs/API_MAP.md#pack_biquad).
 
 | Biquad format | DSP |
 |---|---|
@@ -210,6 +214,7 @@ in [pack_biquad](docs/API.md#pack_biquad), and its diagram is in [API_MAP](docs/
 | `TI_TAS57XX_EQ_FORMAT` | TI TAS5754M, TAS5756M: the EQ biquads |
 | `TI_TAS57XX_BASS_ENHANCER_FORMAT` | TI TAS5754M, TAS5756M: the bass enhancer's biquads |
 | `TI_AIC32X4_EQ_FORMAT` | TI TLV320AIC3204: the DAC biquads |
+| `TI_PCM512X_EQ_FORMAT` | TI PCM5121, PCM5122: the biquads of process flow 5 |
 
 ### Coefficients that do not fit
 
@@ -389,11 +394,11 @@ profile; on an ESP32-S3 it is within 10 bytes of these.
   ([details](docs/API.md#tasks-interrupts-and-stack)).
 
 Double precision is used throughout because a float's 24 bit mantissa cannot hold the 27 fraction bits of a 5.27
-coefficient of the TAS58xx. A float can hold the 23 fraction bits of the TAS57xx's and the TLV320AIC3204's 1.23
-coefficients; double precision is used for them too, so that one set of formulas, as published, serves every DAC. The
-library has its own sin and cos for its range of angles (fdlibm's kernels, in `src/trig.h`), which are much smaller in
-flash than the maths library's sin and cos, so from the maths library it uses only exp and sqrt, and atan, which only
-`all_pass_frequency_from_delay()` calls.
+coefficient of the TAS58xx. A float can hold the 23 fraction bits of the 1.23 coefficients of the TAS57xx, the
+TLV320AIC3204 and the PCM512x; double precision is used for them too, so that one set of formulas, as published, serves
+every DAC. The library has its own sin and cos for its range of angles (fdlibm's kernels, in `src/trig.h`), which are
+much smaller in flash than the maths library's sin and cos, so from the maths library it uses only exp and sqrt, and
+atan, which only `all_pass_frequency_from_delay()` calls.
 
 ## Why more than Espressif's ESP-DSP library is needed
 

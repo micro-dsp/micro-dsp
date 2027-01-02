@@ -13,6 +13,7 @@
 #include "formula_design.h"
 #include "micro_dsp.h"
 #include "micro_dsp_c.h"
+#include "micro_dsp_formats.h"
 
 using micro_dsp::Biquad;
 using micro_dsp::DacProfile;
@@ -361,6 +362,29 @@ static void check_validated() {
          "C gain biquad and NULL settings");
 }
 
+// The PCM512x shares the AIC3xxx's profile and format: the same biquads and bytes, and validated false
+static void check_shared_setup() {
+  const DacProfile &pcm = micro_dsp::TI_PCM512X_PROFILE;
+  for (int i = 0; i <= static_cast<int>(FilterType::FILTER_TYPE_ALL_PASS_2); i++)
+    for (const double f : {100.0, 1000.0, 15000.0})
+      for (const double gain : {-9.0, 3.0})
+        for (const bool by_q : {false, true}) {  // the width a filter type does not take is refused on both
+          const FilterSettings settings{.gain_db = gain, .q = by_q ? 1.4 : 0.0, .bandwidth_hz = by_q ? 0.0 : 200.0};
+          const FilterType type = static_cast<FilterType>(i);
+          const micro_dsp::DesignResult d = micro_dsp::design_biquad(48000.0, pcm, type, f, settings);
+          const micro_dsp::DesignResult shared =
+              micro_dsp::design_biquad(48000.0, micro_dsp::TI_AIC3XXX_PROFILE, type, f, settings);
+          expect(d.ok == shared.ok && same(d.biquad, shared.biquad) && !d.validated, "PCM512x design");
+          uint8_t bytes[micro_dsp::MAX_PACKED_BIQUAD_BYTES] = {}, want[micro_dsp::MAX_PACKED_BIQUAD_BYTES] = {};
+          const micro_dsp::PackResult packed = micro_dsp::pack_biquad<micro_dsp::TI_PCM512X_EQ_FORMAT>(d.biquad, bytes);
+          expect(packed.ok && micro_dsp::pack_biquad(micro_dsp::TI_AIC32X4_EQ_FORMAT, d.biquad, want).ok &&
+                     std::memcmp(bytes, want, sizeof(bytes)) == 0,
+                 "PCM512x bytes");
+        }
+  expect(micro_dsp_ti_pcm512x_profile == &pcm && micro_dsp_ti_pcm512x_eq_format == micro_dsp_ti_aic32x4_eq_format,
+         "PCM512x C handles");
+}
+
 static void check_c_interface() {
   const micro_dsp_dac_profile *handles[] = {micro_dsp_standard_profile, micro_dsp_ti_tas58xx_profile,
                                             micro_dsp_ti_tas57xx_profile, micro_dsp_ti_aic3xxx_profile};
@@ -405,6 +429,7 @@ int main() {
   check_shelves();
   check_helpers();
   check_validated();
+  check_shared_setup();
   check_c_interface();
   if (failures == 0)
     std::printf("DAC profiles: all checks passed\n");

@@ -69,6 +69,7 @@ extern const micro_dsp_dac_profile *const micro_dsp_standard_profile;
 extern const micro_dsp_dac_profile *const micro_dsp_ti_tas58xx_profile;
 extern const micro_dsp_dac_profile *const micro_dsp_ti_tas57xx_profile;
 extern const micro_dsp_dac_profile *const micro_dsp_ti_aic3xxx_profile;
+extern const micro_dsp_dac_profile *const micro_dsp_ti_pcm512x_profile;
 // NOLINTEND(readability-identifier-naming)
 
 /// micro_dsp::FLAT_BIQUAD, the flat biquad: b0 = 1, the rest 0
@@ -140,6 +141,7 @@ extern const micro_dsp_format *const micro_dsp_ti_tas58xx_eq_format;
 extern const micro_dsp_format *const micro_dsp_ti_tas57xx_eq_format;
 extern const micro_dsp_format *const micro_dsp_ti_tas57xx_bass_enhancer_format;
 extern const micro_dsp_format *const micro_dsp_ti_aic32x4_eq_format;
+extern const micro_dsp_format *const micro_dsp_ti_pcm512x_eq_format;
 // NOLINTEND(readability-identifier-naming)
 
 /// Largest biquad any format writes (an enum, so it is a constant in C as well)

@@ -196,6 +196,13 @@ inline constexpr DacProfile TI_AIC3XXX_PROFILE{
          FilterType::FILTER_TYPE_ALL_PASS_1}),
 };
 
+/// TI PCM5121, PCM5122: TI_AIC3XXX_PROFILE with what differs on the PCM512x; see docs/ADDING_A_DAC.md
+inline constexpr DacProfile TI_PCM512X_PROFILE = [] {
+  DacProfile dac = TI_AIC3XXX_PROFILE;
+  dac.validated_types = 0;  // no filter type confirmed by exports
+  return dac;
+}();
+
 /// Designs one FilterType with the profile's conventions, matching the manufacturer's tuning software for that DAC;
 /// see docs/API.md#design_biquad
 DesignResult design_biquad(double sample_rate, const DacProfile &dac, FilterType type, double frequency,

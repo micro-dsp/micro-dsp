@@ -4,6 +4,15 @@ This document lists what changed in each release of micro-dsp that needs a chang
 added. The newest release is first. The release's own documents ([API.md](API.md), [API_MAP.md](API_MAP.md)) describe
 the interface as it is and do not mention earlier names.
 
+## Next release (from 0.5.1)
+
+A caller's code builds and gives the same results without a change.
+
+- `TI_PCM512X_PROFILE` and `TI_PCM512X_EQ_FORMAT`: the biquads of the TI PCM5121 and PCM5122's fixed audio processing
+  flow, with the filter choices and the biquad format of the TLV320AIC3204
+  ([ADDING_A_DAC.md](ADDING_A_DAC.md#ti-pcm512x-pcm5121-pcm5122)). The C handles are `micro_dsp_ti_pcm512x_profile` and
+  `micro_dsp_ti_pcm512x_eq_format`, and the build option is `MICRO_DSP_WITH_PROFILE_TI_PCM512X`.
+
 ## 0.5.1 (from 0.5.0)
 
 Documents only: the code is the same as in 0.5.0, apart from the version number.

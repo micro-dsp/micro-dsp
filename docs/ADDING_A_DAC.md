@@ -265,6 +265,20 @@ Limits: the exports cover 100 Hz to 20 kHz and -10 to +12 dB. The TLV320AIC3204'
 a boost is scaled down to fit ([Boosts on the TAS57xx](API.md#boosts-on-the-tas57xx)). The number of biquads depends on
 the codec's processing block.
 
+### TI PCM512x (PCM5121, PCM5122)
+
+The profile is `TI_PCM512X_PROFILE`, and its biquad format is `TI_PCM512X_EQ_FORMAT`, for the biquads of the DAC's fixed
+audio processing flow (program 5).
+
+- `TI_PCM512X_EQ_FORMAT` is an alias for `TI_AIC32X4_EQ_FORMAT` since both DACs store a biquad in the same way
+  ([biquad formats](FILTERS.md#biquad-formats)).
+- `TI_PCM512X_PROFILE` makes the same choices as `TI_AIC3XXX_PROFILE`, so every filter in the tables above gives the
+  same biquad. `validated` is false for each of its designs until filter formulas for the PCM512x can be confirmed.
+
+Limits, from the datasheet: program 5 runs at sample rates up to 48 kHz. It has six EQ biquads, and the left and right
+channels share their coefficients. The 1.23 coefficients hold every cut, and a boost is scaled down to fit
+([Boosts on the TAS57xx](API.md#boosts-on-the-tas57xx)).
+
 The formulas and their published sources are described in [FILTERS.md](FILTERS.md).
 
 ## A DAC defined in your own project

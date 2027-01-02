@@ -564,10 +564,10 @@ TAS58xx manufacturer's tuning software, the library's fixed point coefficients a
 coefficients, and the response of each biquad is within 0.1 dB of the exported biquad's response or closer to the exact
 filter formula result ([Accuracy](#accuracy)).
 
-The rule applies to a side whose factors are the same power of two, as in `TI_TAS58XX_EQ_FORMAT`. The TAS57xx formats
-and `TI_AIC32X4_EQ_FORMAT`, whose factors differ between b0 and b1, keep each coefficient rounded on its own. A sum or a
-derived coefficient that would not fit the format also keeps each coefficient rounded on its own. That happens for a
-large gain far from 0 Hz, where one step in the sum makes no difference.
+The rule applies to a side whose factors are the same power of two, as in `TI_TAS58XX_EQ_FORMAT`. The TAS57xx formats,
+`TI_AIC32X4_EQ_FORMAT` and `TI_PCM512X_EQ_FORMAT`, whose factors differ between b0 and b1, keep each coefficient rounded
+on its own. A sum or a derived coefficient that would not fit the format also keeps each coefficient rounded on its own.
+That happens for a large gain far from 0 Hz, where one step in the sum makes no difference.
 
 Packing: `pack_biquad()` works in double precision, in one path. Each coefficient is multiplied by its factor
 (+-2^k, exact) and by the format's unit, and rounded to a fixed point coefficient. The numerator's scale (below) is
@@ -613,6 +613,11 @@ conversion above, the padding and the byte order. The library's formats and thei
   byte first, and a flat biquad's N0 is 0x7FFFFF. The exports of the manufacturer's tuning software give the rest: the
   biquad is (N0 + 2 N1 z^-1 + N2 z^-2) / (1 - 2 D1 z^-1 - D2 z^-2), so N1 is b1 / 2, D1 is -a1 / 2 and D2 is -a2, with
   1.0 = 2^23 - 1.
+- `TI_PCM512X_EQ_FORMAT`: PCM5121 and PCM5122 datasheet (SLAS763C), sections 8.3.4.3.2 and 8.3.4.3.3 (figure 55,
+  equation 1 and table 21): the biquads of the fixed audio processing flow (program 5), each with N0, N1, N2, D1, D2 in
+  that order, where the biquad is (N0 + 2 N1 z^-1 + N2 z^-2) / (2^23 - 2 D1 z^-1 - D2 z^-2). So N1 is b1 / 2, D1 is
+  -a1 / 2 and D2 is -a2. Table 51 gives the registers: 24 bit coefficients in the first 3 of 4, most significant byte
+  first. The largest 24 bit number is 2^23 - 1, which stores 1.0.
 
 Every enumeration value starts with its enumeration's name, for example `Coefficient::COEFFICIENT_B0` and
 `Endian::ENDIAN_BIG`, as ESPHome requires. Platform headers define common names as macros: `B0` in ESP-IDF's

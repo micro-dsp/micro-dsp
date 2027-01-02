@@ -85,6 +85,7 @@ constinit const micro_dsp_dac_profile *const micro_dsp_standard_profile = &micro
 constinit const micro_dsp_dac_profile *const micro_dsp_ti_tas58xx_profile = &micro_dsp::TI_TAS58XX_PROFILE;
 constinit const micro_dsp_dac_profile *const micro_dsp_ti_tas57xx_profile = &micro_dsp::TI_TAS57XX_PROFILE;
 constinit const micro_dsp_dac_profile *const micro_dsp_ti_aic3xxx_profile = &micro_dsp::TI_AIC3XXX_PROFILE;
+constinit const micro_dsp_dac_profile *const micro_dsp_ti_pcm512x_profile = &micro_dsp::TI_PCM512X_PROFILE;
 
 micro_dsp_design_result micro_dsp_design_biquad(double sample_rate, const micro_dsp_dac_profile *dac,
                                                 micro_dsp_filter_type type, double frequency,
@@ -164,6 +165,7 @@ constinit const micro_dsp_format *const micro_dsp_ti_tas57xx_eq_format = &micro_
 constinit const micro_dsp_format *const micro_dsp_ti_tas57xx_bass_enhancer_format =
     &micro_dsp::TI_TAS57XX_BASS_ENHANCER_FORMAT;
 constinit const micro_dsp_format *const micro_dsp_ti_aic32x4_eq_format = &micro_dsp::TI_AIC32X4_EQ_FORMAT;
+constinit const micro_dsp_format *const micro_dsp_ti_pcm512x_eq_format = &micro_dsp::TI_PCM512X_EQ_FORMAT;
 
 static micro_dsp_pack_result to_c(const micro_dsp::PackResult &r) { return {r.numerator_scale, r.bytes_written, r.ok}; }
 

@@ -134,6 +134,8 @@ build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q
 # the equalizer by Q on the AIC3xxx alone, as a component for it builds the library
 build_options "-DMICRO_DSP_SELECTED_FILTER_TYPES -DMICRO_DSP_WITH_EQUALIZER_BY_Q \
 -DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_AIC3XXX" 1 8
+# the PCM512x shares the AIC3xxx's profile, so selecting it builds the same formulas
+build_options "-DMICRO_DSP_SELECTED_PROFILES -DMICRO_DSP_WITH_PROFILE_TI_PCM512X" $ALL_TYPES 8
 [ $options -eq 0 ] && echo "every selection builds and gives the selected filter types and profiles only" || status=1
 # Platform headers define common names as macros: ESP-IDF's sys/termios.h B0 (with CONFIG_VFS_SUPPORT_TERMIOS, which
 # ESPHome sets for the logger on USB Serial JTAG), Arduino.h PI, HALF_PI, TWO_PI, the Realtek SDKs SUCCESS, ON, OFF.

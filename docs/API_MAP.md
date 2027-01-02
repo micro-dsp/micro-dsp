@@ -280,6 +280,8 @@ The table lists the four built-in profiles and the choice each one makes for the
 | `TI_TAS57XX_PROFILE` | Orfanidis | Zolzer | prewarped | Mitra | from 6 dB |
 | `TI_AIC3XXX_PROFILE` | RBJ | Zolzer | prewarped | Mitra | from 6 dB |
 
+`TI_PCM512X_PROFILE` makes the same choices as `TI_AIC3XXX_PROFILE`.
+
 A caller can define its own profile in the same way, as described in [ADDING_A_DAC.md](ADDING_A_DAC.md).
 
 ## BiquadFormat
@@ -315,7 +317,8 @@ A format is usually a compile time constant. The numbers `pack_biquad` needs are
 built, and a `constexpr` format whose fields disagree does not compile. A format built at run time, for example from
 configuration, works the same way: its constructor works the numbers out once, and if its fields disagree, `pack_biquad`
 returns `ok` false on every call. Four formats are built in: `TI_TAS58XX_EQ_FORMAT`, `TI_TAS57XX_EQ_FORMAT`,
-`TI_TAS57XX_BASS_ENHANCER_FORMAT` and `TI_AIC32X4_EQ_FORMAT`.
+`TI_TAS57XX_BASS_ENHANCER_FORMAT` and `TI_AIC32X4_EQ_FORMAT`. `TI_PCM512X_EQ_FORMAT` is another name for
+`TI_AIC32X4_EQ_FORMAT`.
 
 ## pack_biquad
 

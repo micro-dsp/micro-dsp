@@ -274,4 +274,7 @@ inline constexpr BiquadFormat TI_AIC32X4_EQ_FORMAT{
     {Coefficient::COEFFICIENT_B0, Coefficient::COEFFICIENT_B1, Coefficient::COEFFICIENT_B2, Coefficient::COEFFICIENT_A1,
      Coefficient::COEFFICIENT_A2}};
 
+// PCM5121, PCM5122 process flow 5 biquads (TI SLAS763C, equation 1): another name for the same format
+inline constexpr const BiquadFormat &TI_PCM512X_EQ_FORMAT = TI_AIC32X4_EQ_FORMAT;
+
 }  // namespace micro_dsp
